@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="13" time="7.106" timestamp="2026-11-11T15:07:44.510506+00:00" hostname="agent-env-cb40734e-fc21-4aec-8902-75de314a3bdc"><testcase classname="tests.test_iter95_account_deletion" name="test_shares_pending_with_consent_from" time="2.592" /><testcase classname="tests.test_iter95_account_deletion" name="test_withdraw_pending_consent" time="0.049" /><testcase classname="tests.test_iter95_account_deletion" name="test_doctor_forbidden_on_patient_role_endpoint" time="0.063" /><testcase classname="tests.test_iter95_account_deletion" name="test_deletion_info" time="0.046" /><testcase classname="tests.test_iter95_account_deletion" name="test_request_requires_word" time="0.080" /><testcase classname="tests.test_iter95_account_deletion" name="test_request_stores_hashed_code" time="0.425" /><testcase classname="tests.test_iter95_account_deletion" name="test_confirm_bad_format_and_wrong_code" time="0.117" /><testcase classname="tests.test_iter95_account_deletion" name="test_confirm_ok_deactivates" time="1.103" /><testcase classname="tests.test_iter95_account_deletion" name="test_old_session_invalidated" time="0.053" /><testcase classname="tests.test_iter95_account_deletion" name="test_doctor_cannot_open_record" time="0.078" /><testcase classname="tests.test_iter95_account_deletion" name="test_patient_hidden_from_doctor_search" time="0.055"><failure message="assert '6af474ab73c6a1aaa08e63a1' not in '{&quot;items&quot;:[{...eneya.gn&quot;}]}'&#10;  &#10;  '6af474ab73c6a1aaa08e63a1' is contained here:&#10;    {&quot;items&quot;:[{&quot;id&quot;:&quot;6af474ab73c6a1aaa08e63a1&quot;,&quot;name&quot;:&quot;Aboubacar Sylla&quot;,&quot;phone&quot;:&quot;+224620000003&quot;,&quot;birth_date&quot;:&quot;1990-05-14&quot;,&quot;sex&quot;:null,&quot;email&quot;:&quot;patient@keneya.gn&quot;}]}&#10;  ?                  ++++++++++++++++++++++++">tests/test_iter95_account_deletion.py:138: in test_patient_hidden_from_doctor_search
+    assert S["pid"] not in r.text
+E   assert '6af474ab73c6a1aaa08e63a1' not in '{"items":[{...eneya.gn"}]}'
+E     
+E     '6af474ab73c6a1aaa08e63a1' is contained here:
+E       {"items":[{"id":"6af474ab73c6a1aaa08e63a1","name":"Aboubacar Sylla","phone":"+224620000003","birth_date":"1990-05-14","sex":null,"email":"patient@keneya.gn"}]}
+E     ?                  ++++++++++++++++++++++++</failure></testcase><testcase classname="tests.test_iter95_account_deletion" name="test_login_reactivates" time="1.000" /><testcase classname="tests.test_iter95_account_deletion" name="test_google_patient_delete_purge_and_reregister" time="1.184"><failure message="RuntimeError: Event loop is closed">tests/test_iter95_account_deletion.py:187: in test_google_patient_delete_purge_and_reregister
+    out = asyncio.run(reg())
+          ^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:190: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_iter95_account_deletion.py:185: in reg
+    return await auth.register(auth.RegisterIn(email=email, password="TEST_Pass123!xyz", name="TEST_Re Inscrit", birth_date="1990-01-01"),
+auth.py:203: in register
+    existing = await db.users.find_one({"email": email})
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/motor/metaprogramming.py:74: in method
+    return framework.run_on_executor(
+/root/.venv/lib/python3.11/site-packages/motor/frameworks/asyncio/__init__.py:85: in run_on_executor
+    return loop.run_in_executor(_EXECUTOR, functools.partial(fn, *args, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:817: in run_in_executor
+    self._check_closed()
+/usr/local/lib/python3.11/asyncio/base_events.py:520: in _check_closed
+    raise RuntimeError('Event loop is closed')
+E   RuntimeError: Event loop is closed</failure></testcase></testsuite></testsuites>

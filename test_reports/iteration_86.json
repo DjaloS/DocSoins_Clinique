@@ -1,0 +1,41 @@
+{
+  "summary": "Tested parts E to H (backend and frontend). Backend: 10/10 pytest pass (tests/test_iter86_phone_gauge.py). The phone is normalised to '+224 622 12 34 56' for 622123456, +224622123456, '+224 622 12 34 56' and 224622123456. '12345' gives 400 with the exact message. An empty phone is stored as null and visibility/me then lists 'phone' with the link /medecin?v=cabinet&s=profil. Completion is {percent, missing} with blocking items first and percent = round(100*done/9). Dr Aminata Diallo (phone '', phone_grandfathered true) is still listed in /api/doctors and on /medecin/:id. TEST-doctor is never listed. Frontend: crawled at 1440 the public pages (/, /annuaire, Aminata's page, /login, /register, /inscription-pro, /forgot-password, /reset-password, /aide, /a-propos, /forfaits, /securite, the 4 legal pages, /messages-frauduleux, /admin/connexion), the TEST doctor's 10 views, the demo doctor's 8 views and the 8 steps of a patient file, the TEST and demo secretary views, and the TEST and demo patient tabs. No '—' or '–' found anywhere. No Emergent, Made with, IA or Super Admin text. Title is 'DocSoins, santé à Conakry'. Meta tags are clean. No badge. The posthog and emergent scripts are gone from index.html. The only extra script is the preview-injected __emergent_overlay__/recorder.js, which is not in the source. One English word was found: the 'Email' label on /inscription-pro and /forfaits (ProRegister.jsx). I fixed it to 'E-mail'. F: the home page shows the sentence exactly, and 'retirer un accès' is absent. G UI: the grandfathered state (TEST doctor temporarily set visible with phone_grandfathered) shows « Votre fiche reste visible pour l'instant. Il manque : » with the chip visibility-missing-phone. Clicking it opens ?v=cabinet&s=profil and #profil ends at top 24. The non-visible state shows « Votre fiche n'est pas encore visible. Il manque : ». H: profile-gauge shows 'Fiche complète à 44 %' with aria-valuenow 44 on the doctor home and in Mon cabinet. Chips are blocking first (orange border). The signature, fee, slots and bio chips go to s=signature, s=tarifs, s=horaires and s=profil (top 24), and this also works from inside Mon cabinet. At 100 % (all 9 fields set temporarily) the gauge is hidden and visibility-ok shows. The demo doctor shows only visibility-demo, with no gauge, on the home and in Mon cabinet. The KPI reads 'Attente moyenne : aucune'. In Mon cabinet, saving an invalid phone shows a toast with the right message. Saving a valid one removes the phone chips and raises the gauge to 56 %. scrollWidth equals the viewport at 360 and 1440 on all 6 screenshot pages (the Mon cabinet 360 overflow from iter85 is fixed). TEST-doctor was restored from a full document backup after every change. Aminata was not modified.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PATCH /api/doctors/me (format_phone)", "issue": "Any 9 digits are accepted ('123456789' is stored as '+224 123 45 67 89'), although the message says +224 6XX. PHONE_RE also accepts any digits. A non-numeric value like 'abc' is silently stored as null instead of returning 400."},
+      {"endpoint": "Doctor-facing error strings", "issue": "They still contain 'IA': ai_control.py:42 'Assistant IA non activé pour votre compte', reports.py:179 'Assistant IA indisponible, réessayez ou rédigez sans IA', followup.py:70 'Assistant IA indisponible'. Admin labels (ai_control FEATURES/KINDS 'Assistant IA de compte rendu (dictée IA incluse)', 'Dictée IA') and team.py messages 'Le compte Super Admin ne peut pas être révoqué' / 'Mot de passe Super Admin mis à jour' are also left. auth.py says 'Contactez le Super Administrateur'. All of these can show in the UI as toasts."},
+      {"endpoint": "phone_grandfathered", "issue": "The flag is never cleared. A grandfathered doctor who adds a valid phone and later empties it stays visible with no phone. Consider unsetting phone_grandfathered when a valid phone is saved."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CabinetView profile form", "issue": "After saving, the phone input keeps the raw value '622123456' instead of the normalised '+224 622 12 34 56' returned by the server. The form state is not refreshed from the PATCH response.", "selector": "[data-testid='profile-phone']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Doctor home / Mon cabinet banner", "issues": ["The 'Il manque' chips and the gauge chips repeat the same items (phone twice, address vs 'Quartier et adresse', 'Au moins un jour d'horaires' vs 'Horaires'). At 360 the banner takes about 490px, almost the whole first screen. Consider showing a single list (the gauge list, with blocking items marked)."]},
+      {"screen": "Patient space tabs (1440)", "issues": ["The 6th tab 'Mon profil' wraps onto a second row (y 363) inside a strip about 36px high, so it looks cut off or overlapped. The long label 'Historique des consultations de mon dossier' (374px) causes this."]},
+      {"screen": "Text glyphs", "issues": ["'✓' (U+2713) is used in 'Terminé à…' (format.js, SendToPatient.jsx) and in '✓ Vérifié' (Discover.jsx). It is a dingbat rather than an emoji. Check whether it is allowed under the 'no emoji' rule."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter86_phone_gauge.py", "/app/test_reports/pytest/iter86.xml"],
+  "action_items": [
+    "Remove 'IA' and 'Super Admin' from the backend messages that can reach the UI (ai_control.py, reports.py, followup.py, team.py, auth.py 'Super Administrateur').",
+    "Optionally tighten format_phone so it accepts only Guinean prefixes (6xx, or 3xx for landlines) and returns 400 for non-empty input with no digits.",
+    "Refresh the CabinetView form from the PATCH /doctors/me response so the phone shows in '+224 6XX XX XX XX' format.",
+    "Consider merging the duplicate chip lists in VisibilityNotice, mainly for mobile.",
+    "Fix the patient tab strip wrapping at 1440 (shorter label or horizontal scroll)."
+  ],
+  "critical_code_review_comments": [
+    "migrate_phone_rule builds its query from _public_query(), drops '$and' and keeps only HAS_SCHEDULE. This is correct but fragile: if _public_query ever moves other conditions into $and, they will be lost. Build the pre-rule query explicitly.",
+    "admin.py doctors list (line 316) overwrites d['phone'] with the user's account phone, so the admin view never shows the clinic phone that now drives visibility.",
+    "VisibilityNotice silently swallows errors on GET /doctors/visibility/me (catch(() => {})) and shows no fallback."
+  ],
+  "updated_files": ["/app/frontend/src/pages/ProRegister.jsx (label 'Email' changed to 'E-mail')", "/app/backend/tests/test_iter86_phone_gauge.py (new)"],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "about 95% (one English label fixed, minor UX issues)"},
+  "seed_data_creation": "None. TEST-doctor fields (phone, address, schedule, photo_url, bio, signature, fee, phone_grandfathered) were changed temporarily through the DB and PATCH, then restored from a full-document backup (/tmp/testdoc_backup.json, copy at /app/test_reports/iter86_testdoc_backup.json). The final state was checked: phone null, address null, no schedule, signature present. Opening a demo-doctor patient file triggered the app's own autosave of a consultation draft on demo data.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use /tmp/backup.py-style full-document backup/restore of TEST-doctor before changing visibility fields. The grandfathered state is reproduced by setting address, schedule (copy from Aminata, read only) and phone_grandfathered=True on TEST-doctor. Screenshots from browser_automation are written under /root/.emergent/automation_output/<run>/app/... and must be copied to /app/test_reports/iter86/. The 360 and 1440 shots of home, doctor_registration, login, doctor_home, mon_cabinet and mon_forfait are there. /forfaits renders ProRegister. Secretary views are switched by clicking the nav, not with ?v=."
+}

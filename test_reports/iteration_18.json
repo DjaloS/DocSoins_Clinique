@@ -1,0 +1,30 @@
+{
+  "summary": "Frontend-only test of new French DateField (shadcn Popover + Calendar, date-fns fr, Mon start, dd/MM/yyyy display, YYYY-MM-DD value). Verified all 7 replaced fields: register-birth-input, profile-birth-input, find-patient-birth (+clear), new-patient-birth (component shared), closed-date-input, waitlist-date-input. French months (janvier…décembre) and day initials (lu ma me je ve sa di) render; birth fields show month/year dropdowns; selecting a day closes popover and displays dd/MM/yyyy; backend receives ISO YYYY-MM-DD; past days disabled on future-only fields; mobile 390px popover usable.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "verified_flows": [
+    "Register: picked mai/1990 → 14, display '14/05/1990', POST /api/auth/register body birth_date='1990-05-14', submit disabled until birth+strong password → account created, redirected to /patient.",
+    "Patient profile (TEST_User): save disabled when empty, picked juin/1992 → 15, PATCH /api/auth/me body birth_date='1992-06-15', after reload displays '15/06/1992' (persistence OK).",
+    "FindPatient (secretariat): selected 14/05/1990 and submitted, Aboubacar Sylla returned. find-patient-birth-clear button present and resets value to placeholder 'jj/mm/aaaa'.",
+    "ScheduleEditor (Dr. Diallo, Mes horaires): closed-date-input renders DateField with min=today; past days (Oct 1–5 while today=6 Oct 2026) are disabled/greyed; prev-month navigation chevron disabled.",
+    "WaitlistButton (patient on doctor profile): data-testid waitlist-box, waitlist-date-input, waitlist-date-input-value, waitlist-date-add, waitlist-join-btn all present.",
+    "Mobile 390px: popover renders inside viewport (calendar 248px wide at x=25), French months/days visible, selection closes popover."
+  ],
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "DateField.jsx (54 lines) is clean, uses shadcn primitives, fr locale, weekStartsOn=1, and stores ISO strings — good separation between display and value.",
+    "Birth fields use captionLayout='dropdown-buttons' with fromYear/toYear bounds — covers all realistic ages up to 110 years."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "test_credentials": "Used souleymaned441@gmail.com / Keneya2026!, dr.diallo@keneya.gn / Passer123!, secretariat@keneya.gn / Passer123!, and a temporary TEST_User account.",
+  "seed_data_creation": "Created transient user test_date_1791327034@example.org (deleted post-test via direct Mongo). No modifications to Aboubacar Sylla, Dr. Diallo schedule, or pending doctor Dr. SOULEYMANE DIALLO. Note: while probing waitlist UI, the TEST user was joined to Dr. Ibrahima Sow's waitlist (toutes dates); user has been deleted so this entry is orphaned.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "DateField implementation is solid across all 7 replacement sites. French locale, dd/MM/yyyy display, ISO value exchange, past-date disabling and birth month/year dropdowns all work on desktop and mobile 390px. No regressions detected in register/profile/find-patient flows."
+}

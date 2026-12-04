@@ -1,0 +1,22 @@
+{
+  "summary": "iter17: Validated password policy (patient register, pro register + v1 alias, reset-password), bcrypt rounds=12, existing login, waitlist join/mine/duplicate/leave, waitlist notification on patient cancel, preferred_dates filter, UI checklists on 3 pages, waitlist box on DoctorProfile, footer text, no Doctolib/CGM. 16/16 pytest backend tests green; UI checks all green.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iter17.py",
+    "/app/test_reports/pytest/iter17.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Minor: In routers/waitlist.py _broadcast truncates with [:MAX_EMAILS_PER_SLOT] AFTER filtering by preferred_dates — correct. However it then stores waitlist_notified = len(entries) which counts entries considered, not emails that actually succeeded. Acceptable for the stated spec but worth noting.",
+    "Minor: Patient re-join after booking requires an explicit second POST — expected per spec (close_entry on book). UI handles this via waitlist-box UX."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "patient@keneya.gn / Passer123! ; dr.diallo@keneya.gn / Passer123! (used read-only). Verified doctor id for waitlist tests: 0c485e68-b77c-40e5-8703-c0270393a379 (Dr. Mariama Diallo).",
+  "seed_data_creation": "Each test creates TEST_* users/doctors/clinics/slots/appointments/waitlist entries and cleans them up in fixture teardown. Did not touch Dr. SOULEYMANE DIALLO.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Reusable backend regression file: /app/backend/tests/test_iter17.py (pytest). It exercises password policy on /api/auth/register, /api/pro/register, /api/v1/auth/register-doctor, /api/auth/reset-password; verifies $2b$12$ hash prefix; checks waitlist CRUD and that db.slots.waitlist_notified >=1 after a patient cancel (and ==0 when preferred_dates mismatch).",
+  "rca of the issue": "N/A — all green."
+}

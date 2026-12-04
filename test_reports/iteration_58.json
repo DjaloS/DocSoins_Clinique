@@ -1,0 +1,29 @@
+{
+  "summary": "PART 1 retest (2 UI bugs + 2 backend fixes from iteration_57). ALL 4 ITEMS PASS. (1) Pill at 360x780: consult finish while offline -> sync-indicator 'Pas de connexion, nouvel essai automatique' at y=590-630, action bar starts at y=647, consult-finish-btn y=658-706. elementFromPoint at the button center and at 4 corners = consult-finish-btn. The pending-actions panel is open above it, and the center is still the button. Back online -> 'Actions envoyées'. (2) RxLineSummary with a long name 'TEST_Amoxicilline acide clavulanique 1 g/125 mg' + 'Hors base': 1440 (card 390px) buttons stay inline next to the text. At 1366 (card 316px) and 360 (card 294px) Modifier + trash wrap below the text, right-aligned. At all 3 widths rx-edit-0 and rx-remove-0 are fully inside the card, elementFromPoint hits the right button, there is no horizontal scroll (scrollWidth = viewport), and the name wraps word by word (3 lines, never letter by letter). (3) doctors.status SUSPENDED -> 403 'Compte suspendu par l'administrateur' on POST /api/v1/prescriptions, /api/prescriptions and /api/consultations/finish (no row created). PENDING still gives 'Compte en attente de validation…'. (4) finish: PROCESSING stub duplicate -> 503 'Consultation en cours d'enregistrement : nouvel essai automatique.' (stub untouched). DONE duplicate -> 200, same id, 1 row. A crash in _finish_work (patched in process to raise) -> the stub was PROCESSING during the work and is deleted after the crash (count 0). The retry redoes the work -> DONE, and an HTTP retry returns that DONE doc. Regression of iteration_57 tests: 7/7 still pass.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Consultation bottom bar (desktop 1366/1440)", "issues": ["Still not fixed from iteration_57 (out of scope for this retest): consult-action-bar is fixed inset-x-0, so the left text is hidden under the 240px sidebar ('vegardé automatiquement toutes les 30 s' is all you see). Use md:left-[240px] or a matching padding."]},
+      {"screen": "Mobile consult progress (360)", "issues": ["The header shows 'Étape 4 sur 7 · Ordonnance' while the accordion numbers this step 5 (8 steps). The counter probably skips Résumé. Minor inconsistency."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter58_suspended_finish.py", "/app/backend/tests/test_iter57_offline_refusals.py", "/app/test_reports/pytest/pytest_iter58.xml"],
+  "action_items": [
+    "Optional: offset consult-action-bar past the desktop sidebar (left text hidden).",
+    "Optional: align the mobile 'Étape N sur 7' counter with the accordion numbering."
+  ],
+  "critical_code_review_comments": [
+    "consultations.finish: the rollback deletes the stub only on an exception inside the request. If the process is killed or restarted in the middle of _finish_work, the PROCESSING stub stays forever, and every retry of that client_ref gets a 503 (the offline queue retries forever). Suggestion: store started_at on the stub and treat a PROCESSING stub older than about 2 minutes as stale (delete it or take it over and redo the work).",
+    "After a crash in the middle (for example after save_record/push_note succeeded but notify failed), the retry runs save_record and push_note again. push_note gets client_ref, so check that it dedupes notes by client_ref, or the retry adds a second clinical note.",
+    "db.consultations.create_index(...) runs on every /finish call. It is cheap when the index already exists, but it belongs at startup."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter58_suspended_finish.py"],
+  "success_rate": {"backend": "100% (13/13 incl. 7 iter57 regression)", "frontend": "100% (pill overlap + rx summary at 360/1366/1440)"},
+  "seed_data_creation": "Used the main agent's iter57_ui_seed (TEST doctor 502f6b + TEST walk-in patient). It created 1 consultation, 1 record and notification/log rows, and all were removed with 'iter57_ui_seed.py cleanup' (done). The pytest fixtures test_bk57_*/test_bk58_* cleaned up after themselves (verified 0 left). Dr Aminata was only read (GET /records). Her doctor status is still ACTIVE. Logos/assets-backup were not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The /tmp/iter57_ui.json seed was cleaned up. Run 'python /app/backend/tests/iter57_ui_seed.py setup' again before any UI retest. In the browser, rx-item-0 is also the testid of the RxLine editor card, so use rx-item-summary-0 to find the summary row. Duration selector: [data-testid=\"rx-duration-3-0\"] (quote it). Screenshots: /app/test_reports/part1b_pill_360.jpeg, part1b_pill_360_panel.jpeg, part1b_rx_summary_{360,1366,1440}.jpeg.",
+  "rca of the issue": "Fixed: the OfflineSync wrapper is now bottom-[150px] md:bottom-24, which clears the 64px tab bar plus the 69px consult bar. RxLineSummary moved from a grid to flex-wrap, with min-w-[9rem] on the text and ml-auto shrink-0 on the actions. cabinet.INACTIVE now includes SUSPENDED and has its own message. finish() wraps _finish_work in try/except, deletes the PROCESSING stub and re-raises, and returns 503 for a duplicate that is not DONE."
+}

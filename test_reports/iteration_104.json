@@ -1,0 +1,26 @@
+{
+  "summary": "Retest of the iteration 103 fixes. All 7 items pass. Backend pytest: 6/6. (1) Relogin with the DEMO doctor (quick-login-médecin) works. Opened a consultation for a TEST_iter104 ARRIVED appointment and typed motif and notes ('Enregistré à 12 h 42'). Then cleared the cookies and typed again. session-expired-dialog appeared, consult-draft-status showed 'Non enregistré, nouvel essai…', and the identifier was prefilled. relogin-submit was disabled before the password was typed and enabled right after, with no Turnstile token and no disabled reason. After submit the dialog closed, the URL and typed text were unchanged, the status went back to 'Enregistré à …', and GET /api/consult-drafts/{pid} had the post-expiry note. Same result at 360 (bottom sheet). (2) Reload on ?v=patients shows patients-drafts with resume-consult-{pid} ('arrêtée à « Diagnostic » (4 sur 8)'). Reprendre reopens step 4, and the motif/note from step 3 are kept. (3) Today row: today-start says 'Reprendre' with the 'En cours' badge, and next-patient-start says 'Reprendre la consultation'. (4) Abandonner: border rgb(243,193,188) = #F3C1BC, text rgb(180,35,24). (5) Patient Mes rendez-vous, Passés tab: a past NO_SHOW shows the appt-noshow-{id} 'Absent' badge (bg #FDECEA, red text) plus 'Reprendre rendez-vous', at 1440 and 360, with no horizontal scroll. (6) PUT /consult-drafts with a 310 KB payload returns 413 'Brouillon trop volumineux', and 250 KB returns 200. A finish that fails (400 patient mismatch, 422 short client_ref) keeps the draft. A successful finish (200, DONE, appointment closed) deletes the draft, and replaying it with the same ref returns the same id. By code review, delete_one now runs after _finish_work.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "session-expired-dialog (demo account)", "issues": ["The Cloudflare 'Vérifiez que vous êtes humain' checkbox is still shown to demo accounts, even though they do not need it. This is cosmetic and could be hidden when demo=true."]},
+      {"screen": "Patient Mes rendez-vous at 360", "issues": ["'+ Prendre rendez-vous' next to the title is not shown at 360. The bottom nav is the only entry point. Probably intended; noting it."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter104_drafts_finish.py", "/app/backend/tests/iter104_seed.py", "/app/backend/tests/iter104_cleanup.py", "/app/backend/tests/iter104_inspect.py", "/app/test_reports/pytest/iter104.xml"],
+  "action_items": ["Optional: hide relogin-turnstile when the account is a demo account in preview"],
+  "critical_code_review_comments": [
+    "consult_drafts.save_draft: the size check uses json.dumps of an already parsed body, so a very large request is still fully read and parsed before the 413. A request body limit (middleware or Content-Length check) would be more robust. Low risk.",
+    "consult_drafts: there is still no care/existence check on patient_id. Any doctor can create a draft row for an arbitrary id. It only affects their own drafts and is low risk.",
+    "SessionGuard demo bypass: it depends on the hostname ending in preview.emergentagent.com plus /config/demo. The backend still enforces Turnstile for non-demo accounts, so this is safe."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter104_drafts_finish.py", "/app/backend/tests/iter104_seed.py", "/app/backend/tests/iter104_cleanup.py", "/app/backend/tests/iter104_inspect.py"],
+  "success_rate": {"backend": "100% (6/6)", "frontend": "100% (all requested items)"},
+  "test_credentials": "Demo doctor dr.diallo@keneya.gn / SEED_USER_PASSWORD via quick-login. TEST- accounts from tests/test_accounts.py (deleted at the end).",
+  "seed_data_creation": "iter104_seed.py created 3 TEST_iter104 appointments: TEST-doctor/TEST-patient ARRIVED today, the same pair NO_SHOW on 2025-12-20, and demo doctor/demo patient ARRIVED today. All are deleted, along with the demo doctor draft, the TEST consultation, the TEST patient record and notification, all TEST- accounts (users, doctors, subscription, secretariat_options), and the single record_access_log entry the demo doctor created during the test. Demo accounts were left unchanged (demo drafts = [], subscription untouched).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "To rerun: cd /app/backend; python tests/test_accounts.py token doctor > /tmp/doc_tok (same for secretary > /tmp/sec_tok and patient > /tmp/pat_tok); python tests/iter104_seed.py setup; REACT_APP_BACKEND_URL=... pytest tests/test_iter104_drafts_finish.py -p no:xdist -o addopts=''. For cleanup: iter104_seed.py clean, then iter104_cleanup.py. Demo doctor relogin works headless, while non-demo accounts are still blocked by the real Turnstile (expected). Still not verified live: the 5-min session warning dialog and 2FA inside relogin."
+}

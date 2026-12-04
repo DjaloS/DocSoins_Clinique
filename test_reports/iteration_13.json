@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 13: Validated staff booking (doctor + secretary), staff reschedule/cancel (including <48h bypass and PAID guard), professional sign-up (/api/pro/register) with ONMG file upload, admin approval/rejection with slot generation, and all data-testids on frontend. Backend 15/15 passed (1 non-applicable skip). Frontend verified end-to-end: Landing hero-pro-btn routes to /inscription-pro with full pro-* form, Login goto-pro-register-link, SecretaryDashboard secretary-new-appt-btn opens staff-booking-dialog with FindPatient + staff-booking-doctor/mode/day/slot/reason/submit, DoctorDashboard doctor-new-appt-btn opens same dialog with new-patient-btn, agenda rows render staff-move-{id}/staff-cancel-{id} which open reschedule-dialog with reschedule-confirm-btn, Admin tab-admin-applications renders (empty after cleanup) with correct French explainer.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/run_r9/backend_test.py",
+    "/app/test_reports/pytest/iteration_13.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "appointments._create_appointment correctly rejects slots whose doctor is in {PENDING, REJECTED} via the status $nin filter — pending doctors truly cannot take bookings even if their slot ids leak.",
+    "appointments.staff_book sets booked_by = user[role] (doctor | secretary | admin) and persists it. Verified end-to-end.",
+    "cabinet.assert_cabinet is called from both staff_book (via _create_appointment) and _staff_appt, so wrong-cabinet secretaries correctly get 403 on BOTH booking and move/cancel. Confirmed with secretary booking an out-of-cabinet doctor -> 403.",
+    "staff_cancel short-circuits with 400 'Rendez-vous payé, non remboursable : déplacez-le' when payment_status == PAID — verified by paying via /billing/cash then attempting staff-cancel.",
+    "staff_reschedule bypasses the <48h patient block (it directly calls _move without _move_block) — matches spec. Still enforces same-doctor via _move (400 'Créneau invalide...').",
+    "pro.register validates content_type in ALLOWED whitelist (image/jpeg|png + application/pdf) and MAX_BYTES=10MB; wrong-type returns 400 with French message. Duplicate email returns 400 before user is inserted.",
+    "pro.register inserts user (PENDING, token_version 0) BEFORE storage upload; on storage failure the user is rolled back via delete_one — good atomicity, but doctors/clinics/files are inserted AFTER successful upload only, so no orphan records.",
+    "admin.verify_doctor requires non-empty reason when approve=False (400 'Indiquez le motif du refus'). On approve, _generate_slots creates 14 days of 30-min slots 09:00–16:00 skipping Sunday, guarded by 'and not await db.slots.find_one({doctor_id})' so re-approval won't duplicate slots.",
+    "doctors list/get both filter status $nin [PENDING, REJECTED] — pending doctors truly invisible publicly. Verified for a freshly registered pending account.",
+    "/api/pro/files/{file_id} is restricted to admin OR the owner doctor; returns 404 otherwise (not 403, which leaks less info). Good.",
+    "notifications.notify_appointment awaits send_sms via asyncio.to_thread and awaits send_email; without Twilio keys SMS result is 'simulated' and last_notification is persisted with kind='created'. Verified via /api/appointments/mine polling.",
+    "Minor: assert_active_doctor is enforced in prescriptions and records but NOT referenced in billing. Billing endpoints restricted to secretary/admin only, so pending doctor is already excluded by role — consistent, though a comment in cabinet.py would help future maintainers.",
+    "ProRegister.jsx: file uploader uses accept='image/jpeg,image/png,application/pdf' — matches backend whitelist. Form shows error from pro-error. All 12 pro-* data-testids present on page.",
+    "StaffBookingDialog + RescheduleDialog test-ids match spec (find-patient-*, new-patient-btn, staff-booking-*, reschedule-*). Agenda rows expose staff-move-{id}/staff-cancel-{id} as expected."
+  ],
+  "updated_files": [
+    "/app/backend/tests/run_r9/backend_test.py",
+    "/app/test_reports/iteration_13.json"
+  ],
+  "success_rate": {"backend": "100% (15/15, 1 N/A skip)", "frontend": "100% (all data-testids present, dialogs open, nav flows green)"},
+  "test_credentials": "From /app/memory/test_credentials.md: dr.diallo@keneya.gn / Passer123!, secretariat@keneya.gn / Passer123!, patient@keneya.gn / Passer123!, admin souleymaned441@gmail.com / Keneya2026!",
+  "seed_data_creation": "Tests create transient TEST_* appointments and 1 TEST_ pro doctor per run. Session-scope autouse fixture cancels all appointments it created (frees slots). Pre-run cleanup script deleted 3 leftover test_pro_* users from previous iterations (and their doctors/clinics/slots/files).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Staff booking: POST /api/appointments/staff-book {patient_id, slot_id, mode, reason} with roles=(doctor|secretary|admin). Doctor can only book own doctor_id; secretary bound to clinic_id — bypasses patient-side 48h/payment rules via staff-reschedule/staff-cancel. PAID still cannot be cancelled, only moved. Pro registration: multipart POST /api/pro/register with license_file in {jpg,png,pdf}<=10MB creates user+doctor+clinic+file, all PENDING; logs in doctor; GET /api/doctors filters status $nin[PENDING,REJECTED] so pending stays hidden. Admin /api/admin/doctor-applications?status=PENDING lists them with email/phone/clinic/license_file_id; POST /api/admin/doctors/{id}/verify {approve, reason}. Approve: status->ACTIVE, user.account_status->ACTIVE, 14 days of 30-min slots 09:00–16:00 skipping Sunday (idempotent). Reject: requires reason (400 'Indiquez le motif du refus'). File download: GET /api/pro/files/{file_id} admin or owner-only. UI test-ids all match review (hero-pro-btn, goto-pro-register-link, pro-first_name..pro-submit, pro-error, doctor-new-appt-btn, secretary-new-appt-btn, staff-booking-dialog, find-patient-name/submit/result-{id}, new-patient-btn, staff-booking-doctor/mode/day-{date}/slot-{id}/reason/submit, staff-move-{id}, staff-cancel-{id}, reschedule-dialog, reschedule-confirm-btn, tab-admin-applications, application-{id}, view-license-{id}, approve-doctor-{id}, reject-doctor-{id}, reject-reason-{id}). Preview backend 'now' ~ 2026-10-06T21:00Z — use latest slots for >48h paths. Pending-doctor browser view: /medecin shows PendingAccount screen.",
+  "rca of the issue": "N/A — no defects found. Two initial test failures were test harness issues: (1) billing/cash required full CashIn payload (doctor_id/amount_gnf/amount_received_gnf/patient_name), (2) /api/prescriptions requires full PrescriptionIn fields to pass Pydantic before assert_active_doctor fires. Fixed in test file; all 15 subsequent asserts green."
+}

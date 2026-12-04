@@ -1,0 +1,40 @@
+{
+  "summary": "Tested mandatory TOTP MFA for pros + SaaS subscription lock (402) + simulated Djomy renewal + /forfaits page. Backend: 20/20 pytest pass (MFA setup/confirm/replay/verify/lockout/expiry, trial auto-creation, expiry->402 + status EXPIRED, secretary 402/can_pay false/renew 403, renew+confirm CABINET 250000 ~30 days, idempotent confirm, other doctor ref 404, invalid plan 422, admin (MFA-enabled staff) never 402, secretary without clinic 402, patient unaffected). Frontend: MFA setup modal shows QR+secret, wrong code error shown, correct TOTP closes modal + nav 'Forfait' visible; /forfaits signature/3 cards/prices/54px buttons OK; subscribe CABINET (simulated) -> back on /forfaits, plan Actif 29 days, 'Votre forfait actuel' + 'Renouveler'; expired -> /medecin and /caisse redirect to /forfaits?expired=1 with red expired banner; secretary sees note + disabled buttons; 390px no horizontal scroll; patient /patient works without MFA modal. Login MFA challenge UI not reachable (real Turnstile) - not tested in UI (backend /mfa/verify tested via inserted challenge).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/v1/subscriptions/confirm/{ref}", "issue": "activate() is called even if the PENDING->SUCCESSFUL update_one modified 0 docs; two concurrent confirms could both extend +30 days. Check res.modified_count like handle_djomy_subscription does."},
+      {"endpoint": "POST /api/v1/subscriptions/confirm/{ref}", "issue": "SIMULATED mode = free self-activation by any doctor whenever Djomy keys are absent. Ensure DJOMY_* keys are set in production or gate simulated mode behind an explicit env flag."},
+      {"endpoint": "GET /api/v1/subscriptions/me (secretary)", "issue": "Shows owners[0] subscription only, while assert_subscription grants access if ANY clinic doctor is active -> inconsistent status display for multi-doctor clinics."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AuthContext + MfaSetupModal", "issue": "Page under the MFA modal mounts and fires pro API calls that 403 (appointments/doctor, stats, doctors/me, offline-key). After MFA activation the modal closes but data is NOT refetched: doctor dashboard showed 'Rendez-vous passés (0)' and disabled 'Nouveau RDV' button; after reload it shows 28 RDV and enabled button. Fix: don't render routes/children while user.mfa_setup_required (render only modal), or reload/remount routes after confirm.", "selector": "[data-testid=mfa-setup-modal]", "priority": "MEDIUM"},
+      {"component": "DoctorDashboard behind MFA modal", "issue": "4x unhandled promise rejections (403) -> Emergent dev error overlay intercepts pointer events on the MFA submit button in preview (needed force/overlay removal). Same root cause as above; also add .catch on dashboard API calls.", "selector": "[data-testid=mfa-setup-submit]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/forfaits current-subscription (trial)", "issues": ["Label duplicates: 'Essai gratuit · Essai gratuit' (plan_name ESSAI + status TRIAL both map to 'Essai gratuit')."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter34_mfa_subscription.py", "/app/test_reports/pytest/pytest_iter34.xml"],
+  "action_items": [
+    "Block rendering of app routes while mfa_setup_required (or remount/reload after /auth/mfa/confirm) so dashboards load fresh data after MFA activation",
+    "Fix duplicated 'Essai gratuit · Essai gratuit' label for trial",
+    "Guard activate() in /confirm with modified_count==1",
+    "Inform the owner: SUPER_ADMIN souleymaned441@gmail.com now gets 403 'Double authentification requise' on all admin routes until they enroll MFA via the modal (verified, not enrolled by tester)"
+  ],
+  "critical_code_review_comments": [
+    "mfa_setup overwrites mfa_secret_pending on every call; React StrictMode double-invokes the modal effect in dev -> two setup calls (observed secret matched DB, but racy). Consider reusing an existing pending secret.",
+    "Per-challenge 5-attempt limit is OK, but there is no per-user TOTP lockout across new login challenges (password lockout still applies since a new challenge needs a correct password).",
+    "Secretary-to-doctor mapping relies on users.clinic_id == doctors.clinic_id; secretary with no clinic gets 402 with 'aucun forfait actif' message (verified)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter34_mfa_subscription.py", "/app/backend/tests/_mint_iter34.py"],
+  "success_rate": {"backend": "100% (20/20)", "frontend": "90% (all flows pass; stale dashboard after MFA activation)"},
+  "seed_data_creation": "None persisted. Cleanup done: MFA fields unset on dr.diallo and secretariat, all subscriptions/subscription_payments/mfa_challenges deleted (none existed before), TEST_iter34 users removed. Owner account never touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run backend tests with -n0 (xdist breaks ordering): pytest backend/tests/test_iter34_mfa_subscription.py -n0. Browser automation env cannot import backend modules: mint JWTs with python backend/tests/_mint_iter34.py <emails> (15-min expiry) and compute TOTP in-script with stdlib hmac. Secretary route is /caisse. Emergent dev overlay can intercept clicks; remove [data-emergent-overlay-host] or use force=True.",
+  "rca of the issue": "Stale dashboard after MFA: AuthContext renders {children} AND MfaSetupModal simultaneously; children's useEffects run once on mount with an MFA-less session (403s) and never rerun since setUser(data) after confirm doesn't change their deps. Repro: cookie of doctor without MFA -> /medecin -> enroll -> dashboard shows 0 past RDV until reload. Mitigation: render only the modal while mfa_setup_required, or key routes on user.mfa_enabled."
+}

@@ -1,0 +1,39 @@
+{
+  "summary": "RETEST of iter39 fixes. Backend: new tests/test_iter40_rx_fixes.py 8/8 + regression test_iter39_rx_phase1.py + test_secretary_isolation.py = 37/37 pass. Verified: replaces_id with another patient's Rx -> 400 (old stays ISSUED); a 2nd correction -> 409; 5 concurrent corrections -> exactly 1 x 200, rest 409, only one v2 exists, old CANCELLED with superseded_by; import invalid mode -> 400; replace keeps drug ids for unchanged keys, updates fields (ref/source), deletes rows missing from the file, added/updated counts are right (1/2); replace with 0 valid rows -> 400 and catalog unchanged; append counts right; catalog hides key/_id. Frontend (minted-JWT cookies): picking catalog 'gélule' drug sets rx-unit-0='gélule' (comprimé drug stays comprimé); auto quantity 14; rx-patient-select is 44px high; at 360px renewals shows 'Aucun' in full (text 40px in a 145px select), no horizontal overflow; Admin 'Médicaments' tab uses lucide-pill. PDF (downloaded and parsed with pypdf/pymupdf): A5 and A4 with 2 picto lines fit on 1 page; quantity is pluralised ('14 gélules', '15 comprimés', '40 sachets', '40 gouttes'); cancelled Rx with 6 lines: A5 has 3 pages, A4 has 2, every page has footer 'Aboubacar Sylla · ORD-xxx · page i/n' and the ANNULÉE watermark; QR/signature only on the last page. Regression: create, Corriger (v2, old shows Annulée), Annuler (confirm -> Annulée + toast), SMS share, A4/A5 download all work with no 4xx/5xx API calls. New visual bug: in the PDF, the picto slot labels (Matin/Midi/Soir/Coucher) overlap the 'Voie : orale · Quantité à délivrer' line in both A4 and A5.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/drugs/import", "issue": "drug_catalog has no index on 'key' (only _id). Each UpdateOne upsert does a collection scan, so large WHO+brand files will be slow, and concurrent imports can create duplicate keys. Add a unique index on key at startup."},
+      {"endpoint": "POST /api/prescriptions (replaces_id)", "issue": "The old Rx is cancelled before the new one is inserted. If insert_one fails, the old Rx is left CANCELLED with a superseded_by pointing to a missing doc. This is rare; a compensating revert would fix it."},
+      {"endpoint": "GET /api/records/{pid}", "issue": "Known, not to be fixed now: any doctor can read any patient's DMP."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "prescriptionPdf drawItem", "issue": "The slot labels are drawn at y+r*6.6, then y += r*7.6 and the 'Voie : … · Quantité à délivrer …' text is drawn at that y. The gap (about 1.9mm on A5, 2.7mm on A4) is smaller than the font height, so the labels Matin/Midi/Soir/Coucher overlap the quantity line on every item. Fix: add about 3–4mm after the picto block (e.g. y += r*7.6 + 3).", "selector": "rx-pdf-a4-*/rx-pdf-a5-*", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Cancel just-created Rx", "issue": "After cancelling v2 from the history, the rx-last-created card above still shows the 'Émise' badge and SMS/WhatsApp buttons (stale state). It should update or hide when that Rx is cancelled.", "affected_selectors": ["rx-last-created"]}
+    ],
+    "design_issues": [
+      {"screen": "PDF cancelled Rx", "issues": ["ANNULÉE watermark is opaque red drawn over the text and anchored from the page center (offset to the right/up), not centred. Consider lighter colour/opacity (GState) and rotation around the centre."]},
+      {"screen": "PDF posology line", "issues": ["Unit in the posology text is not pluralised: '1 matin, 1 midi, 1 soir (comprimé)'. This is fine because it is per intake; only the quantity line needed the plural."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter40_rx_fixes.py", "/app/backend/tests/test_iter39_rx_phase1.py", "/app/backend/tests/test_secretary_isolation.py", "/app/test_reports/pytest/iter40.xml"],
+  "action_items": [
+    "prescriptionPdf.js drawItem: add vertical space after the picto block so the slot labels don't overlap the 'Voie/Quantité' line (A4 and A5)",
+    "PrescriptionTab: refresh or hide the rx-last-created card status when that Rx is cancelled from the history",
+    "Optional: create a unique index on drug_catalog.key"
+  ],
+  "critical_code_review_comments": [
+    "drugs.import_csv replace: delete_many({key: {$nin: [...all keys]}}) builds a big $nin list. It is OK for a few thousand rows but stays under the 16MB BSON limit only for moderate files (5MB cap makes it acceptable).",
+    "create_prescription: the atomic cancel via update_one with a status filter is correct. The patient_id equality check is in place."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter40_rx_fixes.py"],
+  "success_rate": {"backend": "100%", "frontend": "93%"},
+  "seed_data_creation": "Temporary only: TEST admin users, 2 TEST catalog drugs, 4 UI/API prescriptions, 1 share link, and API-test prescriptions. All removed: catalog 0, prescriptions back to 9, links/templates/favorites 0, test admins 0, secretary mfa unset, doctor mfa unchanged (True).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend: cd /app/backend && python -m pytest tests/test_iter40_rx_fixes.py tests/test_iter39_rx_phase1.py -n0 -v. UI: python tests/_ui_iter39.py setup; python tests/_ui_iter39.py tokens > /tmp/tok.txt; inject access_token/refresh_token cookies; teardown afterwards. Intake fields rx-intake-{slot}-{idx} are number INPUTS (use fill, not click). PDF check: save the download and parse with pypdf/pymupdf (pip installed in the test env)."
+}

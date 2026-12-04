@@ -1,0 +1,36 @@
+{
+  "summary": "Three independent frontend-focused runs retested the requested corrections on the deployed Nymba Soin app. All runs verified the Journal PDF uses the real 2026-10-06 date in its filename, Historique rendering/filtering and per-row PDF downloads, Doctor comparison badges and 7/30/90 period updates, the 390px responsive layout, four-role login/logout, and cashier method switching/change calculation without finding a bug or uncaught page error. A close-journal-to-new-history-row transition and persistent payment submissions were not exercised because the available seeded journals were closed or unsuitable and the runs avoided creating financial records.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "critical_code_review_comments": [],
+  "action_items": [],
+  "test_report_links": [],
+  "updated_files": [],
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "checked_and_working": [
+    "Secretary login redirected to /caisse; Journal rendered with populated totals, status, and bordereau number, with no visible error or uncaught page error.",
+    "Journal PDF download succeeded with filename bordereau_2026-10-06_Dr_Ibrahima_Sow.pdf; the filename contains the actual journal date and does not contain undefined.",
+    "Historical bordereau table rendered four rows with matching per-row PDF controls; historical PDF downloads succeeded as real .pdf files with date-bearing filenames.",
+    "History date filtering with a future date displayed the no-result state, and Effacer restored all history rows.",
+    "Doctor login redirected to /medecin; Statistiques rendered exactly two change badges containing 'vs période précédente' for revenue and appointments.",
+    "Doctor period-7, period-30, and period-90 controls triggered successful stats requests and updated the period heading/UI while retaining both comparison badges.",
+    "At a 390x844 viewport, the Doctor Statistiques view had body and document scrollWidth equal to 390px with no horizontal overflow.",
+    "All four seeded roles logged in to their expected dashboards and logout returned each to /login.",
+    "Caisse Virtuelle method switching worked; cash change calculations displayed the expected difference, and Mobile Money controls appeared after switching without submitting a payment.",
+    "Targeted lint checks for SecretaryDashboard.jsx, DoctorDashboard.jsx, and CashierPanel.jsx passed.",
+    "No uncaught browser page errors or visible error elements were observed; captured 401 auth-bootstrap responses were expected during session transitions."
+  ],
+  "not_reachable": [
+    "A successful close-journal action followed by immediate verification of a newly created history row was not executed because available seeded journals were already closed or open with zero transactions; persistent financial data creation was avoided.",
+    "Actual cash submission and Mobile Money confirmation/polling were not executed to avoid creating persistent financial records; method switching and cash change calculation were verified.",
+    "Backend endpoints were not independently tested because this was a frontend-only review request; API responses were observed through the UI."
+  ]
+}

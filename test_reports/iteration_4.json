@@ -1,0 +1,93 @@
+{
+  "summary": "Three independent frontend-focused runs exercised the deployed Nymba Soin flows. Doctor comparison badges, period changes, secretary closed-bordereau history, date filtering, history PDF downloads, all four role logins/logouts, and the targeted journal UI were verified without uncaught page errors. Five distinct frontend findings were merged: the Journal PDF handler passes the click event instead of journal data and produces an undefined-date filename; closing a journal does not refresh the history list; the Doctor statistics tab horizontally overflows on a 390px viewport; DoctorDashboard has an unescaped apostrophe lint error; and SecretaryDashboard has stale unused hook lint suppressions. The close-journal transition itself was not dynamically executed because available seeded journals were already closed or empty, so that issue requires retesting with a safe open non-empty journal.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "title": "DoctorDashboard fails ESLint on the prescription CTA apostrophe",
+        "location": "frontend/src/pages/DoctorDashboard.jsx:222",
+        "steps_to_reproduce": "Run the frontend JavaScript lint check against DoctorDashboard.jsx.",
+        "expected": "The component passes lint without react/no-unescaped-entities errors.",
+        "actual": "Lint reports react/no-unescaped-entities for the raw apostrophe in `Générer l'ordonnance sécurisée`.",
+        "impact": "The preview compiles, but CI/lint checks can fail for this page and block a clean frontend build.",
+        "priority": "minor",
+        "found_by": ["run 1"]
+      },
+      {
+        "title": "SecretaryDashboard has stale unused eslint suppressions",
+        "location": "frontend/src/pages/SecretaryDashboard.jsx:44 and :56",
+        "steps_to_reproduce": "Run the frontend JavaScript lint check against SecretaryDashboard.jsx.",
+        "expected": "Hook suppressions should only be present when they suppress an actual lint finding.",
+        "actual": "Lint reports unused eslint-disable directives for react-hooks/exhaustive-deps at both effects.",
+        "impact": "Creates avoidable build warnings and can hide future hook dependency problems.",
+        "priority": "minor",
+        "found_by": ["run 1"]
+      }
+    ],
+    "integration_issues": [
+      {
+        "title": "Journal PDF export uses the click event instead of the journal data",
+        "location": "SecretaryDashboard.jsx, downloadBordereauPDF / download-bordereau-pdf-btn",
+        "steps_to_reproduce": "Log in as secretariat@keneya.gn, open /caisse, open Journal de caisse, and click data-testid=download-bordereau-pdf-btn for the populated journal. Capture the browser download.",
+        "expected": "A PDF containing the displayed journal date, status, bordereau number, payment-method amounts, and total should download with a date-bearing filename such as bordereau_2026-10-06_Dr_Ibrahima_Sow.pdf.",
+        "actual": "A PDF is created, but the observed filename is bordereau_undefined_Dr_Ibrahima_Sow.pdf. The handler is wired as onClick={downloadBordereauPDF}; React passes the click event as the first argument, so the function treats the event as j instead of using the journal state. Journal metadata is therefore undefined/zero in the generated document path despite the populated on-screen journal.",
+        "impact": "The Journal PDF regression appears to download successfully but can produce an inaccurate financial bordereau, a high-risk accounting/documentation defect.",
+        "priority": "critical",
+        "found_by": ["run 2", "run 3"]
+      },
+      {
+        "title": "Closing a journal does not refresh the Historique list",
+        "location": "SecretaryDashboard.jsx, closeJournal and loadHistory",
+        "steps_to_reproduce": "As secretariat, use an open journal containing a transaction, click data-testid=close-journal-btn, then switch to data-testid=tab-history without changing the date or reloading the page.",
+        "expected": "The newly closed bordereau should immediately appear in data-testid=bordereau-history.",
+        "actual": "closeJournal updates journal state and shows a toast, but never calls loadHistory. The history request only runs on the initial historyDate effect or when historyDate changes, so the list remains stale until a date change or page reload.",
+        "impact": "The requested close-caisse-to-history regression flow does not synchronize in the same session; staff may not see the bordereau they just closed.",
+        "priority": "minor",
+        "found_by": ["run 2"]
+      }
+    ],
+    "design_issues": [
+      {
+        "title": "Doctor statistics page horizontally overflows on a 390px mobile viewport",
+        "location": "/medecin > Statistiques, shared TabsList/TabsTrigger layout",
+        "steps_to_reproduce": "At a 390x844 viewport, log in as dr.diallo@keneya.gn, open data-testid=tab-doctor-stats, and inspect the page width or scrollWidth versus window.innerWidth.",
+        "expected": "The statistics tab strip, period selector, cards, and charts should fit or provide a deliberate contained scroll without shifting or clipping the page.",
+        "actual": "The page reports scrollWidth=472 while viewport width is 390. The non-wrapping inline tab list overflows; selecting the rightmost Statistiques tab horizontally shifts the page and clips the left side of the dashboard/chart.",
+        "impact": "Mobile doctors cannot view the statistics dashboard cleanly and must horizontally scroll the whole page, particularly affecting the new comparison view.",
+        "priority": "minor",
+        "found_by": ["run 3"]
+      }
+    ]
+  },
+  "critical_code_review_comments": [],
+  "action_items": [
+    "Wire download-bordereau-pdf-btn as an explicit callback such as onClick={() => downloadBordereauPDF(journal)}, and verify the generated PDF uses the journal date, status, bordereau number, payment amounts, total, and date-bearing filename.",
+    "Refresh or reload the closed-journal history after closeJournal completes, then verify the newly closed bordereau appears immediately in Historique.",
+    "Make the Doctor statistics tabs responsive at 390px, for example by allowing a contained tab-strip scroll or responsive wrapping without horizontal page overflow.",
+    "Escape the apostrophe in the DoctorDashboard prescription CTA and rerun frontend lint.",
+    "Remove or correct the unused react-hooks/exhaustive-deps suppressions in SecretaryDashboard and rerun frontend lint."
+  ],
+  "test_report_links": [],
+  "updated_files": [],
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "checked_and_working": [
+    "Doctor login with dr.diallo@keneya.gn redirected to /medecin; Statistiques rendered two change badges with the expected `vs période précédente` text.",
+    "Doctor period-7, period-30, and period-90 controls each triggered successful GET /api/appointments/stats?days= requests and updated the period heading/badges; captured API responses included revenue_change_pct, appointments_change_pct, and revenue_prev_period.",
+    "Doctor stats rendered revenue/attendance charts and payment-method cards without pageerror exceptions or visible error elements.",
+    "Secretary login with secretariat@keneya.gn redirected to /caisse; Historique rendered four history rows and matching per-row PDF controls.",
+    "History date filtering triggered GET /api/billing/journals?status=CLOSED&date=... and the Effacer control reset the date filter; no-result-date behavior was exercised and clearing restored the rows.",
+    "Historical row PDF downloads produced real .pdf browser downloads with date/cabinet filenames without visible error elements; the Journal PDF control also produced a download/toast despite the filename/data bug reported above.",
+    "The four seeded roles (doctor, secretary, admin, patient) all logged in to /medecin, /caisse, /admin, and /patient respectively, and logout returned each session to /login.",
+    "The seeded cashier journal was displayed with CLOSED status, totals, bordereau number, enabled PDF button, and disabled close button; no frontend exception blocked the journal regression UI.",
+    "The public frontend loaded successfully and no uncaught pageerror or JavaScript runtime exception occurred in the tested flows; observed console 401s were expected auth bootstrap checks."
+  ],
+  "not_reachable": [
+    "A successful close-journal action followed by creation of a new history row was not executed because available seeded journals with transactions were already CLOSED and available OPEN journals had zero transactions with disabled close buttons; creating persistent financial records was avoided.",
+    "Actual cash or Mobile Money payment submission and confirmation/polling were not executed to avoid creating persistent financial records; payment method UI was not part of this targeted pass.",
+    "Backend endpoints were not independently tested because this review request was frontend-only; API calls were observed through the UI/network requests."
+  ]
+}

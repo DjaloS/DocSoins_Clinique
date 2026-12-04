@@ -1,0 +1,53 @@
+{
+  "summary": "Three independent frontend-focused runs exercised the requested Secretary monthly export and Doctor manual SMS reminder flows plus regression coverage. All runs verified successful seeded-role login/logout, Secretary Caisse/Journal/Historique navigation, monthly PDF export and empty-month toast handling, Doctor reminder simulation, Doctor tabs and statistics period controls, and absence of uncaught page errors. One run additionally found a minor responsive design issue: the Secretary Historique table extends beyond a 390px viewport and clips the Actions/PDF column because it lacks a contained horizontal-scroll wrapper.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "title": "Historique table overflows the mobile viewport",
+        "location": "SecretaryDashboard.jsx, Historique tab / bordereau-history table",
+        "steps_to_reproduce": "Set viewport to 390x844, log in as secretariat@keneya.gn, open /caisse, click Historique (tab-history), and inspect the history table or document scroll width.",
+        "expected": "The history table should fit the mobile content area or be contained in an intentional horizontal-scroll region so every column, especially Actions/PDF, is accessible without page-level overflow.",
+        "actual": "At 390px viewport, body/document scrollWidth measured 398px while innerWidth was 390px. The screenshot shows the rightmost Actions/PDF column clipped at the viewport edge; the table has no overflow-x wrapper.",
+        "impact": "Low-severity mobile usability issue: historical per-row PDF actions are partially off-screen and users must horizontally scroll the whole page.",
+        "area": "frontend",
+        "kind": "design",
+        "priority": "minor"
+      }
+    ]
+  },
+  "critical_code_review_comments": [],
+  "action_items": [],
+  "test_report_links": [],
+  "updated_files": [],
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "checked_and_working": [
+    "Secretary login with secretariat@keneya.gn redirected to /caisse; Caisse, Journal de caisse, and Historique tabs were present and clickable without page errors.",
+    "Public frontend loaded successfully at the configured preview URL without visible error elements.",
+    "Historique monthly export rendered data-testid=monthly-export with a prefilled month input (2026-10). Clicking the export button issued GET /api/billing/monthly-report and downloaded recap_mensuel_2026-10_Dr_Ibrahima_Sow.pdf successfully.",
+    "Changing the monthly input to an empty month (2099-12 or 1999-01) produced the expected 'Aucune donnée pour ce mois' toast without a crash or visible error element.",
+    "Journal panel rendered and its PDF button downloaded bordereau_2026-10-06_Dr_Ibrahima_Sow.pdf; no visible error/pageerror occurred.",
+    "History rendered four bordereau rows during testing, and per-row historical PDF controls/downloads worked.",
+    "Doctor login with dr.diallo@keneya.gn redirected to /medecin; Agenda, DMP Patient, Prescrire, and Statistiques tabs were present and clickable.",
+    "Doctor Agenda rendered 8 reminder buttons. Clicking a reminder issued POST /api/appointments/{id}/remind with HTTP 200 and response simulated=true; the toast 'SMS simulé (Twilio non configuré) — rappel enregistré' appeared.",
+    "Doctor statistics period 7, 30, and 90 controls issued successful stats requests and updated the period view while retaining the expected comparison badges.",
+    "Doctor statistics rendered two comparison badges containing 'vs période précédente'.",
+    "At 390x844, the Doctor statistics screen rendered with the expected two comparison badges and no horizontal overflow; the responsive layout was visually usable.",
+    "Admin and patient seeded accounts logged in to /admin and /patient respectively; Secretary and doctor sessions also logged in and all tested sessions logged out successfully back to /login.",
+    "Targeted JavaScript lint checks passed for SecretaryDashboard.jsx, DoctorDashboard.jsx, and Layout.jsx.",
+    "No uncaught browser page errors were observed in the targeted flows; console 401 responses occurred during expected unauthenticated auth-bootstrap checks."
+  ],
+  "not_reachable": [
+    "Automatic next-day SMS cron execution was not exercised through the UI because it is a backend/scheduled operation; manual reminder simulation was verified.",
+    "DMP and prescription form submissions were not executed in this targeted pass; their tabs and controls were verified present, but no patient record or prescription was mutated.",
+    "The byte-level PDF contents were not parsed; validation covered the successful API response, browser download, filename, toast/error behavior, and absence of frontend errors.",
+    "Actual cash or Mobile Money submission was not performed to avoid creating persistent financial records; this was outside the requested export/reminder interaction scope.",
+    "Backend APIs were not independently tested because this was a frontend-only request; endpoint responses were observed through browser UI integration."
+  ]
+}

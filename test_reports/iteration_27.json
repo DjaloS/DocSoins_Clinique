@@ -1,0 +1,33 @@
+{
+  "summary": "Iteration 27 — Verified Cloudflare Turnstile anti-bot on login/register/pro register and Google patient login flow (currently disabled via empty GOOGLE_CLIENT_ID). Backend pytest (/app/backend/tests/test_iter27_turnstile_google.py, 9/9 PASS): (1) POST /api/auth/login without turnstile_token -> 400 'Vérification anti-bot requise'; with 'XXXX.DUMMY.TOKEN.XXXX' -> 200, email/role=patient, access_token cookie set. (2) POST /api/auth/register without token -> 400; with token -> 200 patient created; cleaned up from db.users. (3) POST /api/pro/register (multipart PDF) without turnstile_token -> 400 before any db.users record exists (verified via Mongo find_one=None). (4) POST /api/auth/google with any credential -> 503 'Connexion Google non configurée'. (5) Unit tests on auth._google_patient with fresh motor client fixture: new email creates patient with google_sub and password_hash=None; existing patient email (any case) links google_sub (restored after); doctor email -> HTTPException 403 'réservée aux patients'. Frontend (preview URL, real browser): Login page renders [data-testid=login-turnstile], TEST key auto-passes, submit becomes enabled; patient@keneya.gn/Passer123! redirects to /patient. Google button section ([data-testid=google-login-section]) is NOT rendered because REACT_APP_GOOGLE_CLIENT_ID is empty — correct. /register at 390px shows [data-testid=register-turnstile] + Cloudflare TEST banner; layout not broken. /inscription-pro renders [data-testid=pro-turnstile]. Secretary Caisse: 5 [data-testid^=invoice-method-logo-] + 5 [data-testid^=invoice-status-] elements rendered with computed CSS filter containing no grayscale (grayscale(0) or none) — confirmed colored, no grayscale.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter27_turnstile_google.py",
+    "/app/test_reports/pytest/iter27.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "bot_guard.verify_turnstile: good — reads CLOUDFLARE_TURNSTILE_SECRET_KEY lazily each call so hot-rotate works; 10s timeout OK. Minor: swallows all exceptions as 503 but doesn't log — add a server-side log so misconfig vs network issue is distinguishable in production.",
+    "bot_guard.verify_turnstile raises bare HTTPException from except — the earlier 'raise HTTPException(503)' inside `except Exception:` loses the original traceback; `raise HTTPException(503,...) from exc` would be cleaner (lint 'raise-missing-from' / B904).",
+    "auth._google_patient creates a new patient without turnstile_token on /api/auth/google. Since Google ID-token verification itself replaces the anti-bot proof for new patient signups, this is intentional and acceptable; just worth documenting (comment) because /auth/register requires turnstile but /auth/google does not.",
+    "routers/pro.py register_doctor: verify_turnstile is correctly called BEFORE check_password / email validation / users.find_one / users.insert_one / blob upload — good ordering; no DB side-effects when turnstile fails (confirmed by test).",
+    "GoogleButton.jsx: renders nothing when CLIENT_ID empty (good). When CLIENT_ID is later provided, button width uses offsetWidth || 320 inside a ref whose width is 0 on first paint — may fall back to 320 px even when parent is narrower on mobile; consider ResizeObserver or 100% width via CSS.",
+    "Turnstile.jsx: `widget.current` initialised to undefined but checked with `!= null` + `!== null` — mixed. Also `onToken` is captured in the effect closure with empty deps; if parent passes a new function reference it's fine today but could cause stale closures if onToken becomes stateful. Low priority.",
+    "frontend/.env has REACT_APP_GOOGLE_CLIENT_ID= (empty) — matches backend. Keep in sync when real client ID is provided (both frontend and backend must receive it, else Google button renders but backend still 503s)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter27_turnstile_google.py"
+  ],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100%"},
+  "test_credentials": "patient@keneya.gn / Passer123!, secretariat@keneya.gn / Passer123!, dr.diallo@keneya.gn / Passer123!, admin souleymaned441@gmail.com / Keneya2026!",
+  "seed_data_creation": "Created one TEST patient via /api/auth/register (test_iter27_<hex>@example.com), deleted after assertion. _google_patient 'new email' test created a patient (test_gnew_<hex>@example.com), deleted in test teardown. Existing-patient test linked and restored google_sub on patient@keneya.gn. No other data mutated.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend tests must now send turnstile_token='XXXX.DUMMY.TOKEN.XXXX' to /api/auth/login (and /register and /pro/register) because CLOUDFLARE_TURNSTILE_SECRET_KEY uses the Cloudflare always-pass TEST secret 1x0000000000000000000000000000000AA. Real keys will make tokens single-use — tests should reuse the TEST token or call /api/auth/login twice as needed. Google login path (/api/auth/google) remains 503 until backend GOOGLE_CLIENT_ID and frontend REACT_APP_GOOGLE_CLIENT_ID are both set. Note pydantic v2 EmailStr rejects '.test' domain → use '@example.com' or '@keneya.gn' for test emails. Pytest xdist is enforced via /app/backend/pytest.ini (`-n 2 --dist loadscope`); add `-n 0` to run serially. For motor-based async unit tests, bind a fresh AsyncIOMotorClient inside each @pytest.mark.asyncio test (fixture `fresh_db` in iter27 file) — pytest-asyncio opens a new loop per test and motor closes with it otherwise. pytest-asyncio installed system-wide now.",
+  "rca of the issue": "N/A — no bug reproduction needed. Only observation during authoring: motor AsyncIOMotorClient at module import binds its client lazily to the first running loop and raises 'Event loop is closed' on subsequent per-test loops; fix in tests only via monkeypatched db fixture."
+}

@@ -1,0 +1,57 @@
+{
+  "summary": "DEMO-ATLA retest on 3 Dec at 19:35 UTC (Conakry). Seed data: 261202-901 Démo Minuit (DS-0094, M, 55 ans, yesterday, terminée, no departure), 261203-902 Démo Retard (DS-0095, 32 ans, prepare since 18:17, about 1 h 19), 261203-903 Démo Départ (DS-0096, 39 ans, terminée at 19:12). I tested the secretariat (toure), the doctor (barry) and the director (kane) at 1272/768/390 with Playwright, plus the director journal, patients and suivi APIs. Items 1, 2 and 4 pass and item 5 passes on the formats that exist. Item 3 is mostly right but 2 problems remain. Item 6 was checked by reading the code only. There is no horizontal scrolling at any width. Side effect: I did the DEPARTURE of Démo Départ (19:37), so its visit is now 'parti'. Démo Minuit's departure was NOT done. Run the script again to reset.",
+  "results_table_1_to_6": {
+    "1_counters_today": "SEEN OK. Secretariat sec-kpi-appts = 2 ('1 terminé, 1 à suivre'), Démo Minuit not counted. Doctor today-summary = \"2 patients aujourd'hui\" (Minuit and the yesterday visit Test Test1 not counted), kpi-seen = 1 (Démo Départ only). Director: Patients aujourd'hui 2, Dans la clinique 4 (3 after the departure), Terminés aujourd'hui 1 (Démo Départ, still 1 after the departure).",
+    "2_demo_patients": "SEEN OK. Director rows read 'Démo Retard · 32 ans', 'Démo Départ · 39 ans', 'Démo Minuit · 55 ans', with DS-0094/95/96 and no F/M letter and no DEMO-ATLA-P*. The reason shown at the doctor is 'Consultation de démonstration'. The suivi sheet shows '32 ans · DS-0095'.",
+    "3_finished_visit": "PARTLY. Secretariat: Démo Minuit (Hier, first in the list, plus À clôturer) and Démo Départ show 'Départ à faire' (sec-money-depart-*) at all 3 widths. After the Départ dialog (departure-leave), sec-money-left shows 'Parti à 19:37' instead of '19 h 37' (BUG). Director board: Minuit and Départ are at stage 'Départ' with no Retard. Retard is at stage 'Médecin' WITH Retard. But the suivi sheet and the Patients list give Démo Minuit stage 'Terminé' (the board says 'Départ'), and the event label is still 'Consultation terminée (Caisse)'.",
+    "4_journal": "SEEN OK (API + UI). The 29/11 rows read 'Dr Kane a modifié les droits de Mme Sylla : Suivre les parcours'. The time is on the right (same right edge as the row at 1272/768/390). There is no ×n badge, because no 2 identical rows are next to each other (the old rows alternate A,B,A,B).",
+    "5_bell": "SEEN OK. Doctor: 'Hier · 10 h 46', 'Hier · 0 h 48', '1 déc. · 23 h 47'. Secretariat: '29 nov. · 21 h 35'. No raw timestamps. No notification from today exists, so 'Aujourd'hui · …' could only be checked in the relWhen code.",
+    "6_cabinet_duration": "CODE ONLY. I could not log in as cabinet doctor: dr.diallo's token sent me back to /login, and dr.diallo is attached to DEMO-CLINIQUE-A anyway. TodayView avgWait and late, SecretaryToday apptState and the waiting card all use fmtDur/dur. Remaining 'N min' texts: 'Prévenu il y a {since} min' (no upper limit) and 'Retard annoncé : 60 min' (the value 60 is allowed)."
+  },
+  "per_patient_display": {
+    "Démo Minuit": "Secretariat: 'Hier' badge, first row, 'Terminé', 'À clôturer', 'Départ à faire', Départ button in the Parcours clinique card. Doctor: only in the Tous/Terminés tabs, with 'Hier', not counted. Director: 'Hier', 55 ans, DS-0094, stage Départ, 'depuis 23 h 35 · 20 h 01', no Retard. Its suivi sheet says 'Terminé'.",
+    "Démo Retard": "Secretariat: 'Prêt pour le médecin · Sans infirmier'; the payment column wrongly says \"À l'arrivée\" although the patient has arrived; counted in the waiting room (average wait 1 h 18). Doctor: 'Démarrer la consultation'. Director: Médecin, '1 h 19', Retard. Its suivi sheet wrongly says \"Préparé par l'infirmier\" for a direct-to-doctor visit.",
+    "Démo Départ": "Secretariat: 'Départ à faire', then 'Parti à 19:37' after the departure. Doctor: Terminés tab, counted in Patients vus. Director: Départ with no Retard, then gone from the board after the departure; Terminés aujourd'hui stays 1; Patients list says 'Sorti'."
+  },
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/clinic/direction/visits/{id}/suivi + /patients", "issue": "A visit from yesterday that is still open (Démo Minuit) gets stage 'Terminé', because the stage is only computed when v.date == today. The board shows 'Départ' for the same visit. Fix: also compute the stage for unclosed visits from yesterday (as _board does with _yday)."},
+      {"endpoint": "GET /api/clinic/direction/visits/{id}/suivi", "issue": "The event label for 'termine' is still 'Consultation terminée (Caisse)'. Item 3 asks for 'Départ' when nothing has been paid (clinic_direction.py:248)."},
+      {"endpoint": "GET /api/clinic/direction/visits/{id}/suivi", "issue": "History status 'prepare' is always labelled \"Préparé par l'infirmier\", even when direct_to_doctor is set ('Sans infirmier')."},
+      {"endpoint": "GET /api/clinic/direction/team/journal", "issue": "'when' keeps a leading zero ('02/12 09 h 29') while the rest of the app writes '9 h 29'. Repeats are grouped only when they are next to each other, so alternating old rows are never shown as ×n."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SecretaryToday Money (line 44)", "issue": "Shows 'Parti à 19:37' because hhmmClinic returns HH:MM. Expected 'Parti à 19 h 37': use hFmt(hhmmClinic(leftAt(cv.v))).", "selector": "[data-testid^=sec-money-left-]", "priority": "HIGH"},
+      {"component": "SecretaryToday Money", "issue": "A walk-in who has already arrived (Démo Retard, at the doctor) shows \"À l'arrivée\". The walk-in row is status CONFIRMED and its start time is in the past, so apptState returns 'late'. Skip that branch when cv exists and cv.key is not 'confirme'.", "selector": "[data-testid=sec-card-96d6b033-...]", "priority": "MEDIUM"},
+      {"component": "SecretaryToday filters / doctor DayAppts footer", "issue": "The Terminés (2) filter and the doctor footer '4 rendez-vous, 2 terminés' include yesterday's visits. The KPI says '1 terminé' and the summary says '2 patients aujourd'hui'.", "selector": "[data-testid=sec-filter-done], day-appts footer", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Secretariat 390 px", "issues": ["The KPI text 'Attente moyenne : 1 h 18' breaks between '1 h' and '18'. Use non-breaking spaces in fmtDur/dur, or whitespace-nowrap."]},
+      {"screen": "Director 1272/768/390", "issues": ["Console shows 403 on /api/prescriptions/offline-key for the director role (noise only) and 429 under fast reloads."]}
+    ]
+  },
+  "test_report_links": ["/tmp/it136_sec.py", "/tmp/it136_doc.py", "/tmp/it136_doc2.py", "/tmp/it136_dir.py", "/tmp/it136_dep.py", "/tmp/it136_journal.py", "/tmp/it136_api.py", "/tmp/it136_db.py"],
+  "action_items": [
+    "SecretaryToday line 44: format the departure time with hFmt ('Parti à 19 h 37').",
+    "Money: do not show \"À l'arrivée\" for walk-ins who have already arrived (Démo Retard).",
+    "Director suivi/patients: give unclosed visits from yesterday the same stage as the board ('Départ', not 'Terminé'); replace 'Consultation terminée (Caisse)' with a Départ-style label when nothing is paid; label 'prepare' with direct_to_doctor as 'Envoyé directement au médecin'.",
+    "Optional: no leading zero in journal times; make 'Prévenu il y a N min' use fmtDur; non-breaking space in durations.",
+    "Run seed_demo_day.py again: Démo Départ is now 'parti' because of this test."
+  ],
+  "critical_code_review_comments": [
+    "DirBoard.jsx line 10 'dur' duplicates format.js fmtDur; import fmtDur instead.",
+    "The stage logic in clinic_direction.py differs between _board (uses _yday) and suivi/patients (today only), so the director sees 2 different stages for the same visit.",
+    "SecretaryToday.jsx line 74 'Prévenu il y a {since} min' has no upper limit (would show '95 min')."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "85%", "frontend": "85%"},
+  "seed_data_creation": "None created. Démo Départ's departure was done through the UI (visit 25a32080 is now 'parti' at 19:37). Démo Minuit was not touched. I minted a token for dr.diallo@keneya.gn in /tmp/atla_tokens.json; it did not log in.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Helpers are in /tmp/it136_*.py and use /tmp/it136_lib.py (cookie login from /tmp/atla_tokens.json). Run them with PLAYWRIGHT_BROWSERS_PATH=/pw-browsers. Director routes are under /api/clinic/direction (no /v1). At 1272 px the secretariat uses the card view (the table needs xl ≥ 1280). The Départ button is sec-clinic-depart-<visitId> in the Parcours clinique card, then departure-leave. Director side nav: nurse-nav-equipe (on mobile, click nurse-menu-open first).",
+  "rca of the issue": "'Parti à 19:37': hhmmClinic gives a raw HH:MM and Money does not wrap it with hFmt. \"À l'arrivée\" for an arrived walk-in: walk-in rows are built with status CONFIRMED, so apptState sees a past start time and returns 'late'. Suivi says 'Terminé' for Démo Minuit: direction_suivi and direction_patients compute the stage only when v.date == today."
+}

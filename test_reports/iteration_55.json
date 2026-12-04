@@ -1,0 +1,38 @@
+{
+  "summary": "Tested medical record access control end-to-end. Backend: 8/8 pytest scenarios passed against the public URL (tests/test_iter55_care_access.py) using isolated TEST_ doctors, admin and patient: no-link 403 on records/prescriptions/reports; code request (email_sent=true) -> wrong code 400 -> right code gives full/code access, and a used code can't be reused; patient revoke -> 403 right away, 'Accès retiré par vous' in the access log, doctor_user_id hidden; appointment-only -> limited (allergies, own notes, own rx and reports, motif; another doctor's report PDF 403); limited PUT /records keeps antecedents, treatments and blood type (checked with the owner's read); emergency reason <10 chars (or blank-padded) -> 422, valid -> full, listed as basis emergency, revocable, logged; admin -> 403 on every medical endpoint; walk-in created by a doctor -> managed/full, other doctor 403; phone claim (claim/request, then a wrong code 400 and the right code 200) -> accounts merged, the creating doctor keeps a revocable 'created' share, note kept, revoke works. Frontend: patient tabs 'Qui peut voir mon dossier' (lists full vs limited, revoke with confirm, toast, list refreshes) and 'Historique des consultations de mon dossier' work. Doctor consultation screen shows access-limited-banner with antecedents hidden and allergies shown. The code request/verify flow works in the UI (wrong code toast 'Code incorrect.', right code removes the banner and shows antecedents). The emergency toggle works and submit stays disabled for short reasons.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/appointments/staff-book + GET /api/patients/search", "issue": "Any doctor can search the whole patient base and book an appointment for any patient_id. That appointment then grants limited access (identity, allergies, motif) without the patient's consent. The patient is notified, but this is a consent loophole for allergies and identity. Consider limiting search to patients linked to the cabinet, or flagging staff-booked appointments for patient confirmation."},
+      {"endpoint": "access_list (GET /api/care/shares)", "issue": "Emergency access by a doctor user without a doctor profile is skipped (`if not d: continue`), so the patient can't see or revoke it. It's unlikely, since request_code needs a profile but /care/emergency doesn't. Suggest requiring a doctor profile in /care/emergency."},
+      {"endpoint": "POST /api/patients/claim/verify", "issue": "If both the walk-in and the new account already have a patient_records document, the new account's record is left orphaned under the deleted account id instead of being merged. Edge case."},
+      {"endpoint": "GET /api/prescriptions/{id}/document", "issue": "A doctor with full access (share/code/emergency) still gets 403 on another doctor's prescription PDF, while the report PDF is allowed with full access. The behaviour is inconsistent; check this is intended."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Patient /patient mobile 390px", "issues": ["The tab label 'Historique des consultations de mon dossier' is clipped at the right edge ('...mon dossie'). Wrap it or shorten it on mobile."]},
+      {"screen": "Patient care-access revoke", "issues": ["Uses the native window.confirm instead of the app's styled AlertDialog."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter55_care_access.py", "/app/backend/tests/_seed_iter55_ui.py", "/app/backend/tests/_iter55_codewatch.py", "/app/test_reports/pytest/iter55.xml"],
+  "action_items": [
+    "Optional: close the staff-book consent loophole (any doctor -> any patient -> limited access)",
+    "Optional: require a doctor profile in POST /api/care/emergency so every emergency access appears in the patient's list",
+    "Fix mobile clipping of the 'Historique des consultations de mon dossier' tab"
+  ],
+  "critical_code_review_comments": [
+    "care.assert_care is the single gate; the admin and secretary roles are blocked before care_basis. Good.",
+    "save_record limited merge works: the payload starts from the decrypted previous fields, and only allergies and vitals are overwritten.",
+    "Code brute force: 5 attempts per code and 3 codes per 15 min. Acceptable.",
+    "claim.verify_claim deletes the new account before copying its email onto the walk-in, which avoids a unique-email conflict. Moves patient_id in the MOVE collections."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter55_care_access.py", "/app/backend/tests/_seed_iter55_ui.py", "/app/backend/tests/_iter55_codewatch.py"],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "100% of tested flows"},
+  "seed_data_creation": "All TEST_ users, doctors, admin_users, appointments, records, prescriptions, reports, shares, codes, logs, subscriptions and notifications were created per run and deleted by id or tag afterwards (checked: 0 leftovers). The patient@keneya.gn -> Dr Ibrahima Sow share was left untouched (1 active share).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_iter55_care_access.py -n 0 -v. It is self-contained (creates and cleans its own TEST_ users; auth via create_access_token cookie, mfa_enabled True on doctors; the admin needs an admin_users {user_id, is_active} doc). UI: python tests/_seed_iter55_ui.py seed|clean prints cookies; tests/_iter55_codewatch.py <pid> sets the UI-requested care code to 123456."
+}

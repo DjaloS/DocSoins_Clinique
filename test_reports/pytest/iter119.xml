@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="10" time="2.382" timestamp="2026-11-19T12:04:33.827274+00:00" hostname="agent-env-cb40734e-fc21-4aec-8902-75de314a3bdc"><testcase classname="tests.test_iter119_staff" name="test_me_roles" time="1.530" /><testcase classname="tests.test_iter119_staff" name="test_stats_doctor" time="0.149" /><testcase classname="tests.test_iter119_staff" name="test_stats_secretary_forbidden" time="0.118" /><testcase classname="tests.test_iter119_staff" name="test_secretary_agenda_no_medical" time="0.056"><failure message="AssertionError: medical keys exposed to secretary: {'reason'}&#10;assert not {'reason'}">sec = &lt;requests.sessions.Session object at 0xf894d2230710&gt;
+
+    def test_secretary_agenda_no_medical(sec):
+        r = sec.get(f"{BASE_URL}/api/appointments/doctor")
+        assert r.status_code == 200
+        items = r.json() if isinstance(r.json(), list) else r.json().get("items", [])
+        leaked = set()
+        for a in items:
+            for k, v in a.items():
+                if any(w in k.lower() for w in MED_WORDS) and v not in (None, "", [], {}):
+                    leaked.add(k)
+        print("secretary appt keys sample:", sorted(items[0].keys()) if items else None)
+&gt;       assert not leaked, f"medical keys exposed to secretary: {leaked}"
+E       AssertionError: medical keys exposed to secretary: {'reason'}
+E       assert not {'reason'}
+
+tests/test_iter119_staff.py:64: AssertionError</failure></testcase><testcase classname="tests.test_iter119_staff" name="test_invoices_today" time="0.072" /><testcase classname="tests.test_iter119_staff" name="test_journal_export_forbidden_without_auth" time="0.063" /><testcase classname="tests.test_iter119_staff" name="test_conversations" time="0.084" /><testcase classname="tests.test_iter119_staff" name="test_conv_forbidden" time="0.076" /><testcase classname="tests.test_iter119_staff" name="test_unread" time="0.077" /><testcase classname="tests.test_iter119_staff" name="test_cash_unauth" time="0.063" /></testsuite></testsuites>

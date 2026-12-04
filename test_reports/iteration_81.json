@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 81: retest of the iter80 fixes. Backend: 22/23 pytest pass across the new tests/test_iter81_retest.py and the reused test_iter80_corrections.py. The only failure is the known X-Forwarded-Host case, which the ingress overwrites, so it is not a bug. FIX 1 OK: the ConsultCard « Envoyer au patient » button has bg rgb(31,95,209) and white text, and clicking it opens send-dialog. FIX 2 OK: the 08:30 consultation shows its own Ordonnance, Compte rendu and Reçu; the 10:00 and 10:30 consultations show NO documents (API and UI); a consultation from 60 days ago shows none; a second consultation that day returns its own rx through rx_client_refs and follows superseded_by to v2, plus its own report by consult_ref; sending another consultation's report to 10:00 returns 403. FIX 3 OK: sending the same documents twice, and then a resend, leaves 1 unread « Nouveau document disponible » per body, with created_at bumped. FIX 4 OK: with the first /auth/me calls hung, the retry fires at about 8.5 s and the dashboard loads at 9.5 s, never going to /login. With every /auth/me call hung, at 360 « Le chargement prend trop de temps / Le réseau est peut-être lent / Recharger » appears at 10.4 s and there is no /login redirect. FIX 5 mostly OK: both buttons are on one line (160x44 each) with a visible 16 px Plus icon, for doctor and secretary. The secretary « Encaissé 100 000 GNF » fits. The doctor KPI no longer spills past the card, but its value is now cut with an ellipsis (« 100 000 G… »). Regression OK: quick-login for médecin, secrétariat and patient at 1440 in fresh contexts reaches /medecin, /caisse and /patient in about 4 s with scrollY 0. At 360, « Bonjour Dr Mariama Diallo » is visible (top 258 px, under the demo banner). The send modal closes after sending, and the card history went from 4 to 5 entries.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/config/demo", "issue": "The X-Forwarded-Host: docsoins.com case still returns enabled:true. The ingress overwrites this header, so it is not a real bug (same as iter80)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Doctor home 360px (TodayView Kpi)", "issues": ["The kpi-cash value « 100 000 GNF » is cut with an ellipsis (« 100 000 G… ») because of text-[22px] + truncate in a 158 px card, so GNF can't be read. SecretaryToday already shrinks the font by value length (text-[16px]/[19px]); apply the same in Kpi."]},
+      {"screen": "Secretary home 360px", "issues": ["Leftover nit from iter80, not in this fix list: « Rendez-vous du jour » patient names are still cut (« Test-Patie… ») and the « ✓ Terminé à 11 h 33 » badge wraps onto 2 lines."]},
+      {"screen": "Patient folder (/medecin?v=patients)", "issues": ["Testability: data-testid send-open-{apptId} appears twice on the page (ConsultCard and the history-appointments list), so a strict locator fails. Consider a distinct testid for the history list button."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter81_retest.py", "/app/backend/tests/test_iter80_corrections.py", "/app/backend/tests/iter81_seed.py", "/app/test_reports/pytest/pytest_iter81.xml"],
+  "action_items": [
+    "Minor: in TodayView Kpi, use an adaptive font size (as in SecretaryToday) so « 100 000 GNF » shows in full at 360px instead of « 100 000 G… »",
+    "Optional: give the history-appointments « Envoyer au patient » button its own data-testid (duplicate of send-open-{id})",
+    "Optional nit: secretary « Rendez-vous du jour » row name truncation and badge wrapping at 360px"
+  ],
+  "critical_code_review_comments": [
+    "deliveries._documents: scope is now correct. Reports require a consultation doc with client_ref == report.consult_ref. The iter75/79 seed created the report with a random consult_ref, so iter81_seed.py links it the way ReportSection does in the real flow; the test_iter80 test_options_fields depends on this linkage.",
+    "deliveries._documents: reports use sort created_at asc with find_one. That is fine with the unique (doctor_user_id, consult_ref) index (one report per kind per consultation).",
+    "_send portal dedupe matches on (user_id, title, body, read:false). A different set of documents creates a separate unread notification, which is acceptable.",
+    "AuthContext retry: if the second /auth/me also fails without a response, user stays null, and the PageLoader too-long + Recharger screen is shown (verified). In dev StrictMode refresh runs twice, so 2 parallel /auth/me calls happen at mount."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter81_retest.py", "/app/backend/tests/iter81_seed.py"],
+  "success_rate": {"backend": "100% of fix tests (22/23 overall; the 1 failure is the known ingress-overwritten header)", "frontend": "95% (all 5 fixes and the regressions verified; 1 minor KPI truncation remains)"},
+  "seed_data_creation": "iter81_seed.py setup (iter79 seed: 3 TEST_iter75ui_* appointments, rx, report, receipt, consultation v2; then the report is linked to the consultation). The pytest fixture inserted TEST_iter81_* appointments, rx v1/v2, a report and a consultation, deleted at teardown. Everything was cleaned up afterwards: 3 appts, 1 invoice, 1 receipt, 5 deliveries, 1 journal, and the new document notifications and patient_documents. The test patient also received e-mails from the UI send (email channel preselected).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "export REACT_APP_BACKEND_URL=...; cd /app/backend; python tests/iter81_seed.py setup; pytest tests/test_iter81_retest.py tests/test_iter80_corrections.py -n 0; python tests/iter81_seed.py cleanup. UI: inject the access_token cookie from /tmp/iter75_state.json tokens. Card path: /medecin?v=patients, search Test-Patient, then patient-search-result-6aee5075292719c6dc79deec. Scope send-open-{id} inside consult-card-{id} (the testid is duplicated). Auth-delay test: page.route('**/api/auth/me') in a new context; StrictMode sends 2 calls at mount, so hang the first 2 to test the retry path.",
+  "rca of the issue": "Remaining KPI truncation: TodayView Kpi value uses a fixed text-[22px] with truncate in a 2-column grid (card about 158 px, about 132 px of content at 360). « 100 000 GNF » needs about 150 px at 22 px bold, so it is ellipsized."
+}

@@ -1,0 +1,67 @@
+{
+  "summary": "Tested Retouches a and b and PART 3 steps 1 to 10, backend and frontend, using the iter57 UI seed (doctor cookie). The seed has been cleaned up. Retouche a PASS. Retouche b PASS. PART 3: step 1 PASS (minor issues), step 2 PASS with one gap (no typed-text field), step 3 PASS, step 4 PASS, step 5 FAIL, step 6 FAIL, step 7 PASS (minor issues), step 8 PARTIAL FAIL, step 9 PARTIAL FAIL, step 10 FAIL. Dictation was tested by replacing window.SpeechRecognition with a stub in the headless browser, because the panel has no field for typing text.",
+  "step_results": {
+    "retouche_a": "PASS. With no patient selected, patient-search-input is visible. During a consultation it is hidden and consult-change-patient is shown. Clicking that link brings the search back.",
+    "retouche_b": "PASS. NewPatientDialog shows new-patient-sex-F and new-patient-sex-M. POST /api/patients with sex 'M' returns sex M, and 'Z' returns 422. PATCH /api/patients/{id}/sex works with F/M and returns 422 for X. In the banner, dmp-sex-F/M are reachable through 'Voir le dossier complet', and consult-age-weight reads 'Femme · 41 ans · poids non renseigné'.",
+    "step1_bdpm": "PASS, with minor issues. 'Paracet' finds Claradol 500 mg: 3 prises x 5 j gives '1 boîte (boîte de 16 · 15 comprimés nécessaires)'. The presentation is shown and the 5 posology chips plus 'Autre' and 'Si besoin' work. Minor: for 'Amoxic' the injectable powders are listed first. Choosing 'Amoxicilline Panpharma 1 g' (powder for injection, presentation '10 flacon(s)') keeps unit=comprimé and shows '21 comprimés' with no box count. The unit and route are not derived from the BDPM form.",
+    "step2_dictation": "PASS for parsing. 'deux comprimés matin et soir pendant trois semaines' gives 2-0-2-0 and 21 days (84 comprimés, 6 boîtes de 16). 'un comprimé le soir pendant un mois après le repas' gives 0-0-1, 30 days and après le repas. '... pendant 2 semaines, éviter le soleil' gives 14 days, and 'éviter le soleil' goes to Consignes particulières (dictation-unknown, then rx-instructions-0). dictation-apply is never disabled: with nothing to apply it shows the toast 'Dictez ou saisissez la posologie, puis appliquez.' FAIL (gap): DictationPanel has no field for typing text (0 inputs in the panel). The transcript is a read-only div (DictationPanel.jsx L119), yet MicDenied (L17) and the toast say you can type. Without a microphone or Whisper, the doctor cannot use the panel.",
+    "step3_lines": "PASS. Tested adding a catalog line, a free-text line (HORS BASE) and a third line, then deleting it: rx-preview-item count went 3 → 2. Editing line 2 to 10 days updates rx-preview-item-1 live ('pendant 10 jours · 20 comprimés').",
+    "step4_templates": "PASS. 'Enregistrer comme modèle' shows the toast 'Modèle enregistré'. After clearing the lines, Modèles (1) → apply restores both lines in the preview.",
+    "step5_sign": "FAIL. The n° d'Ordre is enforced: with an empty ONMG the sync is refused with the toast 'Ajoutez votre n° d'Ordre dans Mon profil pour signer' plus an 'Ouvrir Mon profil' button, and the item is queued as refused. The SIGNATURE is NOT required: after removing signature_png, saving created ORD-0705BE25E0 with status ISSUED (UI and API). The PDF is OK: A4 is 595x842, A5 is 420x595, and both contain the QR and signature images, 'N° d'Ordre (ONMG)', 'Signé électroniquement le …' and 'Code de vérification : XXXXXXXX'.",
+    "step6_send": "FAIL. RxActions shows SMS and WhatsApp buttons on every prescription and has no E-mail button. Backend ShareIn only accepts SMS|WHATSAPP, so channel EMAIL returns 422.",
+    "step7_to_sign": "PASS, with minor issues. With 1 queued or refused rx, kpi-rx is a <button> ('1 · à valider et signer') and todo-rx-open is shown. Clicking it opens the patient directly on consult-step-5. With 2, rx-to-sign-list shows 2 rows with 'Ouvrir et signer', each opening step 5. After the ONMG was restored, the items synced automatically and the KPI returned to 0 ('tout est signé'). Minor: the rows show 'Patient · 20:35' instead of the name for walk-ins without an appointment (TodayView.jsx L57, nameOf only searches appts). The opened step 5 is an empty form and does not show the pending prescription's content.",
+    "step8_renew_correct_cancel": "PARTIAL FAIL. Renouveler copies the lines and validating creates a new ISSUED rx. Corriger shows rx-revise-banner, and validating creates v2 while the old one becomes 'Annulée'. Annuler asks with window.confirm only: no reason is requested and the backend stores no reason. Nothing is traced: prescriptions.py has no audit log for create, correct, cancel or renew, and a renewal keeps no link to its source.",
+    "step9_verify": "PARTIAL FAIL. /verifier/0DE6A95D (valid) shows 'Document authentique'. A replaced code and a cancelled code both show the same 'Ordonnance expirée ou annulée', so 'replaced' is not distinguished. The short 8-character code and the full code both work.",
+    "step10_followup": "FAIL. When there is no free slot, the step only shows 'Aucun créneau libre sur les 14 jours suivants. Vérifiez vos horaires.' There is no manual date or time entry (0 inputs apart from the date picker). The backend /api/followup/book requires slot_id."
+  },
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/prescriptions (and /api/v1/prescriptions)", "issue": "No signature check. Only assert_onmg is called (prescriptions.py L111-114). A doctor without signature_png can issue an ISSUED prescription.", "priority": "HIGH"},
+      {"endpoint": "POST /api/prescriptions/{id}/share", "issue": "ShareIn pattern ^(SMS|WHATSAPP)$ (L282-283). The EMAIL channel is rejected with 422, although e-mail is the only channel enabled.", "priority": "HIGH"},
+      {"endpoint": "POST /api/prescriptions/{id}/cancel", "issue": "Takes no body and stores no reason (L255-262). Nothing is written to an audit log for cancel, correct or renew.", "priority": "HIGH"},
+      {"endpoint": "GET /api/prescriptions/verify/{code}", "issue": "Does not return superseded_by or a REPLACED state (L225-245), so the frontend cannot show 'remplacée par une nouvelle version'.", "priority": "MEDIUM"},
+      {"endpoint": "POST /api/followup/book", "issue": "Requires slot_id. There is no way to book a manually entered date and time (followup.py L74-80).", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "PUT /api/doctors/me/signature", "issue": "Requires step-up MFA (assert_step_up). For the tests, the signature was seeded directly in the DB. Expected behaviour, noted for the seed script."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DictationPanel", "issue": "There is no field for typing text, so the panel cannot be used without a microphone even though the copy says you can type. Add a textarea bound to setText (DictationPanel.jsx around L119).", "selector": "[data-testid=dictation-transcript]", "priority": "HIGH"},
+      {"component": "RxActions (RxHistory.jsx L38-43)", "issue": "SMS and WhatsApp buttons are always shown and there is no E-mail button. shareRx labels (L15-23) only know SMS/WhatsApp.", "selector": "[data-testid^=rx-send-sms-],[data-testid^=rx-send-wa-]", "priority": "HIGH"},
+      {"component": "RxHistory cancel (L60-63)", "issue": "Uses window.confirm with no reason field. A dialog with a required reason is needed.", "selector": "[data-testid^=rx-cancel-]", "priority": "HIGH"},
+      {"component": "VerifyDocument.jsx L13/L28", "issue": "A single message 'Ordonnance expirée ou annulée' covers expired, cancelled and replaced.", "selector": "[data-testid=verify-invalid]", "priority": "MEDIUM"},
+      {"component": "FollowUpSection.jsx L78", "issue": "When there are no slots, there is no manual date + time entry.", "selector": "[data-testid=followup-no-slots]", "priority": "HIGH"},
+      {"component": "PrescriptionTab.save (L111-130)", "issue": "No check for the signature or n° d'Ordre before queueing. When ONMG is missing, the user first sees a success toast 'Ordonnance enregistrée (chiffrée) — envoi en cours', then a refusal toast, and the form has already been reset.", "selector": "[data-testid=rx-save-btn]", "priority": "MEDIUM"},
+      {"component": "TodayView rx-to-sign-list (L57)", "issue": "Rows show 'Patient' instead of the patient name for walk-in patients without an appointment. The 'Ouvrir et signer' target is an empty form, not the pending rx.", "selector": "[data-testid=rx-to-sign-list]", "priority": "LOW"},
+      {"component": "RxLine / DrugSearch", "issue": "When an injectable or flacon BDPM drug is picked, the unit stays 'comprimé' and the quantity reads '21 comprimés' with no box count. For 'Amoxic', injectable forms come before oral forms.", "selector": "[data-testid=rx-unit-0]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Step 5 at 360px", "issues": ["Right after selection, the selected duration chip (e.g. '7 j') looks washed out (light blue with white text, low contrast) in the screenshot."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter60_part3_rx.py", "/app/test_reports/pytest/iter60.xml"],
+  "action_items": [
+    "Require a signature on POST /api/prescriptions (409 with a clear message, like ONMG). Check it on the frontend before queueing too, and show a clear blocking message with a link to Mon cabinet.",
+    "Add an EMAIL share channel in the backend (ShareIn) and frontend. Hide SMS and WhatsApp unless they are enabled by a feature flag.",
+    "Cancel: require a reason (dialog), store cancel_reason, cancelled_by and cancelled_at. Write audit entries for create, correct (replaces), cancel and renew (store renewed_from).",
+    "Verify: return superseded_by or REPLACED, and show three distinct states on /verifier: valid, remplacée (new version), annulée (plus expirée).",
+    "FollowUpSection: when no slot is free, offer manual date + time entry and a backend endpoint to book it.",
+    "DictationPanel: add a textarea for typed input (fallback when there is no mic or Whisper).",
+    "TodayView: resolve the patient name for queued rx items (store patient_name in the queue item). Optionally preload the pending rx when opening step 5.",
+    "Map the BDPM form to unit and route (flacon, injectable) when a drug is picked."
+  ],
+  "critical_code_review_comments": [
+    "prescriptions.py: no audit trail for any prescription state change. Traceability was an explicit requirement.",
+    "Offline-first save shows a success toast before the server checks (ONMG, signature, care link). The refusal comes later and the form is already cleared.",
+    "dictation.js understand(): the 'et' split may push valid fragments into 'unknown' when they contain no KNOWN keyword (e.g. 'X et Y'). This is acceptable but should be reviewed."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter60_part3_rx.py"],
+  "success_rate": {"backend": "62% (5/8 pytest)", "frontend": "Retouches 2/2. PART 3: 4 PASS (1, 3, 4, 7), 1 PASS with a gap (2), 2 partial (8, 9), 3 FAIL (5, 6, 10)"},
+  "seed_data_creation": "Used iter57_ui_seed.py setup/cleanup (cleaned). TEST_ patients created through POST /api/patients and the rx_templates entry were deleted by id.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run 'python /app/backend/tests/iter57_ui_seed.py setup' and then 'token > /tmp/tok.txt'. test_iter60_part3_rx.py reads /tmp/iter57_ui.json and /tmp/tok.txt and seeds signature_png directly in the DB, because PUT /doctors/me/signature needs MFA step-up. For dictation in headless mode, stub window.SpeechRecognition with add_init_script (see /tmp/rx_common.py pattern: window.__dict text). Screenshots: /app/test_reports/part3_step{1..10}*.jpeg, plus *_1366 and *_360 variants and retouche_*.jpeg."
+}

@@ -1,0 +1,43 @@
+{
+  "summary": "NimbaSoins Phase 1 tested backend + frontend. Backend: 22 of 23 pytest cases passed. The one failure is minor: a PATCH /api/auth/me that leaves out phone/birth_date erases them. Covered and passing: slots shown from now (no past slots, at most 14 dates, a past date returns nothing), public directory (8 doctors; a fee of 0 or no photo hides the doctor and returns 404), KYB console + suspend/reactivate (old token -> 401, new token -> 403, restore works), certified reviews (422/403/404/409, 200, rating_avg/review_count recomputed, public list without patient_id, reply limited to the doctor's own reviews, admin hide/unhide recomputes), notify_channel (SMS persists, omitted value is kept, invalid -> 422), waitlist notification on cancel (waitlist_notified=1, log '[NOTIF SIMULEE] -> ***9936'), send_expiry_reminders (returns 1 then 0, reminder_sent_for set). Frontend: directory shows 8 'Nouveau' badges; patient review form (48px stars) -> review published -> badge '4,0 · 1 avis' on profile and directory card, which moves to the top; doctor reply in the stats tab shows publicly; admin KYB chips/statuses/missing list/suspend/reactivate, review moderation toggle; profile channel select (default WHATSAPP -> SMS persists after reload); /forfaits, doctor agenda and MFA modal still work. One high-priority layout bug: DoctorProfile overflows horizontally at 390px.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PATCH /api/auth/me", "issue": "ProfileIn.model_dump() always writes phone/birth_date. Sending {name, notify_channel} without phone sets phone=None. The ProfileForm UI sends every field, so the UI is unaffected; the risk is any future caller doing a partial update. Fix: model_dump(exclude_unset=True), or exclude None values."},
+      {"endpoint": "_public_query / kyb_console (routers/doctors.py, admin.py)", "issue": "with_slots uses date>=today, so a doctor whose only free slots are earlier today (already passed) stays in the directory and shows no missing 'créneaux', while /api/slots returns nothing for them. Minor edge case; could reuse the same now/HH:MM filter as upcoming_free_slots."},
+      {"endpoint": "POST /api/admin/doctors/{id}/suspend", "issue": "Reactivating sets doctor status 'APPROVED', but _decide uses 'ACTIVE' (inconsistent values). It also always sets the user's account_status to ACTIVE, which would undo a REVOKED/SUSPENDED state set by another flow."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DoctorProfile.jsx grid (line 90: 'grid lg:grid-cols-3 gap-6')", "issue": "At 390px the page is 1985px wide (document scrollWidth = 1985), whether logged in or not. Cause: the grid children (lg:col-span-1 / lg:col-span-2) have min-width:auto, and the overflow-x-auto date-picker with 14 nowrap date buttons forces the single mobile track to its full width. The doctor card, name and slots are pushed off-screen. Checked: adding min-width:0 to the grid children in the browser brings scrollWidth back to 390. Fix: add 'min-w-0' to both column divs, or 'grid-cols-1' on the grid.", "selector": "[data-testid=date-picker]", "priority": "HIGH"},
+      {"component": "MyAppointments ReviewForm onDone=load", "issue": "Submitting a review for a COMPLETED appointment that was loaded with 'Voir plus' (past-load-more-btn) reloads the list back to page 1. The selected appointment is no longer in the list, so the details panel resets to 'Sélectionnez un rendez-vous' and [data-testid=appt-reviewed] never appears. Only the toast confirms. The review is saved correctly. Fix: update the selected item in place (set reviewed:true) instead of a full reload, or keep the pagination.", "selector": "[data-testid=appt-reviewed]", "priority": "MEDIUM"},
+      {"component": "Layout header (logged out)", "issue": "At 390px the logged-out header 'Inscription' button (header-register-btn) overflows past the viewport (right edge at 465px), giving the directory page a scrollWidth of 465. Logged-in pages are fine (390).", "selector": "[data-testid=header-register-btn]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin KYB", "issues": ["Suspendre runs at once with no confirmation, which is risky for a destructive action that also logs the doctor out", "At 390px the statut/actions columns are inside an inner horizontal scroll and not visible at first; consider a stacked card layout on mobile"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter36_phase1.py", "/app/backend/tests/_ui_iter36.py", "/app/test_reports/pytest/pytest_iter36.xml"],
+  "action_items": [
+    "HIGH: Fix the DoctorProfile mobile overflow: add min-w-0 to the grid children at DoctorProfile.jsx lines 91 and 107",
+    "Fix the logged-out header overflow at 390px (header-register-btn): shorten it, use an icon only, or hide it on small screens",
+    "Keep the selected appointment and show appt-reviewed after a review is submitted on a paginated past appointment",
+    "PATCH /api/auth/me: use exclude_unset so partial updates don't erase phone/birth_date",
+    "Optional: align the slot filter in _public_query/kyb with elapsed hours today; make the reactivate status value consistent (ACTIVE vs APPROVED); add a confirm dialog before suspending"
+  ],
+  "critical_code_review_comments": [
+    "auth.py update_me: model_dump without exclude_unset overwrites optional fields with None",
+    "doctors.py _public_query and admin.py kyb_console repeat the completeness logic (photo/specialty/district/fee/slots); extract a shared helper so the directory and KYB 'missing' can't drift apart",
+    "Suspending increments token_version, so every suspend/reactivate cycle signs the doctor out of all sessions (intended). Reactivating doesn't decrement it, which is fine.",
+    "cron.send_expiry_reminders compares expires_at as ISO strings; this works only while every expires_at is stored in the same isoformat with +00:00"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter36_phase1.py", "/app/backend/tests/_ui_iter36.py", "/app/backend/tests/_inspect_iter36.py"],
+  "success_rate": {"backend": "96% (22/23)", "frontend": "85% (all flows work; 1 high mobile layout bug, 2 medium)"},
+  "seed_data_creation": "None kept. Temporary TEST admin users (test_iter36_admin/test_iter36_uiadmin) and a TEST patient were deleted. The TEST appointment was deleted and its slot freed. Reviews were deleted, reviewed flags unset, rating_avg/review_count reset to null/0. dr.diallo MFA fields and subscriptions removed; Mariama status and dr.diallo account_status unset back to original. dr.diallo token_version is now 2 because of the suspend tests.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: pytest backend/tests/test_iter36_phase1.py -n0. It uses the fixed IDs: MARIAMA=0c485e68..., SOW=34799e44..., COMPLETED appointment c6a399ab..., CONFIRMED appointment 324d131b..., and cleans up after itself. For UI: python backend/tests/_ui_iter36.py setup prints JWTs (TEST admin + doctor with mfa_enabled); inject them as the httpOnly cookie 'access_token'; then run 'teardown'. Note: suspend/reactivate bumps the doctor's token_version, so mint a new token afterwards. The patient's COMPLETED appointments are beyond page 1 of past appointments (use past-load-more-btn).",
+  "rca of the issue": "DoctorProfile overflow: CSS grid items default to min-width:auto. The now-14-day date-picker (flex, overflow-x-auto, whitespace-nowrap buttons) inside the lg:col-span-2 child makes the implicit single track as wide as its content (~1985px), which stretches both columns. Mitigation: min-w-0 on the grid items."
+}

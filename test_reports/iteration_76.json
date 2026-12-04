@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 76: retest of the fixes from iteration 75. Backend: 27 of 27 pytest checks pass (tests/test_iter75_deliveries_search.py, with 3 new tests: 07b, 08b and 17). UI: Playwright at 1440 on the directory search, the patient notification link, the secretary offline cash desk and the admin directory screen. Verdicts: Partie 5 (Matam no-result + neighbouring communes) OK | Partie 4 late resend OK | Partie 4 first-time options after the date moved 2 days back OK | notification ?tab=prescriptions OK | Retouche 5 pending cash row OK | secretary history receipt-only OK | AdminDirectory column headers OK. Only minor UX remarks remain.",
+  "verdicts": {
+    "HIGH Partie 5 Matam": "OK - the search-no-results banner 'Aucun médecin généraliste à Matam pour l'instant' shows search-neighbors 'Voir les communes voisines (Dixinn, Matoto, Ratoma)' and search-all-specs. DOM order: banner, then doctors, then establishments, then emergencies. The doctors heading reads 'Médecins généralistes · autres communes (1)'. Clicking search-neighbors sends GET /api/search?q=medecin+generaliste&where=Dixinn,Matoto,Ratoma; the API returns place 'Dixinn, Matoto, Ratoma' and neighbors []. With no doctor in those communes either, the banner says 'Aucun médecin généraliste à Dixinn, Matoto, Ratoma pour l'instant' with only search-all-specs. search-all-specs clears the search box and the results. Regression OK: medecin and generalist give généraliste; gyneco gives Gynécologues; mal de dents gives 'Aucun dentiste pour l'instant'; urgence gives Urgences; pediatre ratoma gives Pédiatres · Ratoma.",
+    "MEDIUM Partie 4 resend/options": "OK - a resend after moving the appointment date 2 days back returns [receipt, report, rx], including report v2 (test_07). First-time GET options with the date 2 days back lists rx, report (same report id) and receipt (test_07b).",
+    "MEDIUM notification ?tab": "OK - as the patient, the bell shows 'Nouveau document disponible'; the link /patient?tab=prescriptions opens with tab-prescriptions active and received-documents visible. Clicking 'Mes rendez-vous' resets the URL to /patient.",
+    "MEDIUM Retouche 5": "OK - offline confirm shows cash-pending-<id> 'En attente d'envoi' and cash-pay-pending-<id> 'Réglé · en attente d'envoi'; the Encaisser button is gone. About 4 s after going back online, cash-receipt 'Voir le reçu' appears and the status is Réglé.",
+    "LOW secretary history": "OK - the secretary's history contains only [['receipt']]; the doctor sees more entries (test_08b).",
+    "LOW admin directory headers": "OK - the headers 'Nom affiché / Synonymes tapés par les patients / Spécialité sur la fiche médecin' are shown (md and up)."
+  },
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "deliveries._documents (first-time options)", "issue": "With no ids, rx falls back to created_at >= appt.date sorted newest first, and reports to created_at >= appt.date sorted oldest first. For an older appointment of a patient who had later consultations with the same doctor, options can suggest the rx or report of a LATER consultation (only when appointment_id or a report link is missing). Linking medical_reports to appointment_id / consult_ref would make this exact."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Annuaire after 'Voir les communes voisines'", "issues": ["The 'Quartier ou ville' field still shows 'Matam' while the results are for Dixinn, Matoto, Ratoma; pressing Rechercher again silently goes back to Matam", "Second banner 'Aucun … à Dixinn, Matoto, Ratoma' is a bit long; it wraps onto 2 lines (acceptable)"]},
+      {"screen": "Caisse pending row", "issues": ["While pending, the status pill still says 'À encaisser' (red) next to 'Réglé · en attente d'envoi', and there is also an 'En attente d'envoi' badge: 3 pieces of state that contradict each other. Consider hiding the 'À encaisser' pill while pending"]},
+      {"screen": "Patient /patient?tab=prescriptions", "issues": ["The tab opens correctly, but a long 'Mes reçus' card sits above the tabs, so at smaller heights 'Documents reçus de vos médecins' is below the fold"]},
+      {"screen": "Admin > Annuaire et recherche", "issues": ["Long labels are still cut off in the 220px input ('Gynécologue (médecin de l', 'Pédiatre (médecin des enfa')", "The Établissements section has no column headers, and the type uses a native <select>"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter75_deliveries_search.py", "/app/backend/tests/iter75_ui_seed.py", "/app/test_reports/pytest/iter76.xml"],
+  "action_items": [
+    "LOW: after search-neighbors, update the 'Quartier ou ville' input (or show a chip) so it matches the communes searched",
+    "LOW: CashDesk - hide or replace the 'À encaisser' status pill while the payment is pending",
+    "LOW: AdminDirectory - widen the label column or add title tooltips; add headers to Établissements",
+    "OPTIONAL: link reports to appointment_id so first-time options never pick a later consultation's documents"
+  ],
+  "critical_code_review_comments": [
+    "deliveries._documents: the created_at >= date fallback for rx and reports can pick documents from a later consultation of the same patient and doctor (see backend minor issue)",
+    "search.search: multi-where removes neighbors (neighbors []), so the second banner offers only 'Voir toutes les spécialités'; acceptable, but there is no way to widen the search further",
+    "search._data: the 60 s per-process cache is unchanged; an admin PUT invalidates the cache of one worker only"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter75_deliveries_search.py (added test_07b, test_08b, test_17)"],
+  "success_rate": {"backend": "100% (27/27)", "frontend": "100% (all 6 requested items OK)"},
+  "seed_data_creation": "pytest and tests/iter75_ui_seed.py created TEST_iter75* appointments, rx, report, consultation, invoices, receipts, deliveries, notifications, patient_documents and TEST-doctor journals for 07/11 and 08/11, plus a temporary phone on TEST-doctor. Everything is cleaned up (verified: 0 TEST_iter75 appointments, 0 deliveries, journals [], phone unset). The seeded admin token was used only to view /admin?s=directory (no PUT).",
+  "test_credentials": "JWT minted with create_access_token for the TEST accounts and, read-only, for the admin; no passwords changed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run REACT_APP_BACKEND_URL=... python -m pytest tests/test_iter75_deliveries_search.py -n 0 (27 tests, all should pass). UI seed: python tests/iter75_ui_seed.py setup|cleanup (/tmp/iter75_state.json holds the tokens and the appointment ids done/late/offline; set access_token + refresh_token cookies). The Encaisser panel confirm button needs a JS click (sheet animation). Server date is 2026-11-07 UTC."
+}

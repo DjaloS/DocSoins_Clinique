@@ -1,0 +1,39 @@
+{
+  "summary": "Tested cabinet (clinic_id) scoping across billing + patient history, admin clinics/secretaries/doctors management endpoints, and the new Doctolib-style prescription document flow. 19/19 backend pytest tests pass. UI verified for admin ClinicsAdmin, secretary Caisse (clinic name + doctor dropdown restricted), doctor rx (Télécharger PDF button appears after save), and patient 'Mes documents' table (5 columns + download row).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/run_r6/backend_test.py",
+    "/app/test_reports/pytest/iteration_10.xml"
+  ],
+  "critical_code_review_comments": [
+    "clinics.py /clinics/mine: for a doctor without clinic_id on the user but with clinic_id on the doctor record, the endpoint falls back to doctors[0].clinic_id — correct, but relies on the earlier cabinet_doctor_ids query already matching. Non-blocking.",
+    "admin.py update_clinic uses body.model_dump() (not exclude_unset), so a PATCH silently overwrites any field omitted by the client (resets ville to default 'Conakry', empties email/phone/approval if omitted). Current frontend sends all fields so it works, but server-side it behaves like PUT, not PATCH. Suggest exclude_unset=True.",
+    "prescriptions.py _issuer_snapshot: if a doctor has no clinic_id, clinic_snapshot is None and the PDF endpoint returns clinic: None. Frontend prescriptionPdf.js must handle null clinic gracefully (not reviewed in this iteration).",
+    "billing.py scope_doctor_filter: when secretary has clinic_id but zero attached doctors, filter becomes {'doctor_id': {'$in': []}} which returns empty list — correct silent empty, as intended.",
+    "seed.py _ensure_demo_clinic only runs when clinics collection is empty. If an operator creates clinics first (via admin) before seeding, Dr. Diallo and secretary will never get auto-attached. Not a bug in current flow but worth documenting."
+  ],
+  "action_items": [],
+  "updated_files": [
+    "/app/backend/tests/run_r6/backend_test.py",
+    "/app/test_reports/iteration_10.json"
+  ],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "100% (4/4 flows)"},
+  "test_credentials": "Used seeded accounts from /app/memory/test_credentials.md.",
+  "seed_data_creation": "Created 1 TEST_ clinic (deleted), 1 TEST_UI prescription (deleted), several TEST_ cash invoices on Dr. Diallo own cabinet (14 deleted). Reset Diallo onmg_number to empty string after test_admin_patch_doctor_onmg. Secretary.clinic_id and Dr. Diallo.clinic_id unchanged (Centre Médical de Kaloum).",
+  "checked_and_working": [
+    "Admin: GET/POST/PATCH /api/admin/clinics, PATCH /api/admin/doctors/{id} {clinic_id,onmg_number}, GET /api/admin/secretaries, PATCH /api/admin/secretaries/{id} {clinic_id}.",
+    "GET /api/clinics/mine (secretary) -> Centre Médical de Kaloum + only Dr. Mariama Diallo.",
+    "Secretary cabinet scoping: /billing/cash, /billing/push-ussd, /billing/journal, /billing/journal/close, /billing/monthly-report, /patients/{id}/history all return 403 for other cabinet doctor_id.",
+    "/billing/invoices and /billing/journals without doctor_id filter to own cabinet.",
+    "Secretary cash flow for Dr. Diallo (own cabinet) still succeeds and increments journal.",
+    "Prescriptions: POST /api/prescriptions snapshots doctor + clinic + patient_birth_date; GET /document returns items, clinic{name,address,phone,email,approval_number}, doctor{name,specialty,onmg_number}, patient_birth_date; secretary -> 403, patient and doctor -> 200.",
+    "Admin UI tab-admin-clinics: clinics-list, new-clinic-btn, clinic-dialog with 7 input testids + clinic-save-btn, doctor-onmg-*, doctor-clinic-*, secretary-clinic-* rows all visible.",
+    "Secretary Caisse UI: cashier-doctor-select limited to Dr. Mariama Diallo, cashier-clinic-name shows 'Centre Médical de Kaloum — Espèces & Mobile Money.' no-clinic-warning hidden.",
+    "Doctor UI: tab-prescribe -> after Générer l'ordonnance, rx-download-pdf-btn labelled 'Télécharger l'ordonnance de Aboubacar Sylla (PDF)' appears.",
+    "Patient UI: tab-prescriptions labelled 'Mes documents' renders table with 5 headers (Nom du document, Créé le, Créé par, Patient concerné, Action) + document-row-{id} + download-prescription-{id} button. Empty state 'Aucun document pour le moment.' when no rx."
+  ],
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Cabinet scoping now relies on user.clinic_id (not legacy doctor_ids). Shared helpers in /app/backend/cabinet.py: cabinet_doctor_ids(user), assert_cabinet(user, doctor_id) -> 403 'Ce médecin n'appartient pas à votre cabinet', scope_doctor_filter(user, doctor_id?). Admin role returns None (unrestricted); doctor role is scoped to own doctor profile. Admin endpoints for clinics are POST/GET/PATCH /api/admin/clinics; PATCH /api/admin/doctors/{id} (clinic_id, onmg_number); GET/PATCH /api/admin/secretaries. Prescriptions snapshot via _issuer_snapshot at creation; /document falls back to live data when snapshot missing. Patient UI tab-prescriptions is now the 'Mes documents' table (download-prescription-{id} action). Known cleanup: delete db.prescriptions {patient_name:'Aboubacar Sylla'} and db.invoices {patient_name:/^TEST_/} after a test run."
+}

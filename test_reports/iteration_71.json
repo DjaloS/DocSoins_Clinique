@@ -1,0 +1,50 @@
+{
+  "summary": "Iteration 71 (no deploy). BACKEND 4/4 pass in the new tests/test_iter71_closure_templates.py and 9/9 in the iter69/70 regression tests (-n 0). Closure: after the day is closed, a payment goes to tomorrow's invoice date with original_date=today and late_note 'Paiement du 06/11 reçu après clôture'. Today's journal keeps status, totals, counted, gap, bordereau and closed_at unchanged. Tomorrow's journal is OPEN with the amount. Closing again returns 400. Templates: PUT ['Patient atteint du paludisme','Motif'] saves only ['Motif'], all-unknown titles return 400, an unknown kind returns 404, and every GET item has a catalog. A DB scan found no doctor template with titles outside its catalog (Dr Aminata Diallo has report_templates={}). Active methods = ['CASH']. FRONTEND (1440/1366/360): Secretary side nav has today/week/patients/caisse/messages and Sécurité, the badge 'Secrétariat · Cabinet Dr Test-Medecin Bah', no app-header on desktop and no tablist. Titles are Secrétariat / Caisse / Journal de caisse. The bell (notif-bell) is white, 40x40, in the side nav. Caisse: the 3 KPIs, the filters (DUE/PAID) and the row status work. The Encaisser panel is 440px with 1 method (Espèces). Given 150 000 for 120 000 shows a change of 30 000 GNF at 36px, and the quick 200000 button gives 80 000. Confirm opens the print window (CASH-xxxx, Rendu 30 000) and the row becomes Réglé with the cash-receipt button. Journal shows only Espèces. The close button is navy rgb(11,58,92). close-confirm shows the recap with gap -5 000, and OK gives Clôturée, a BORD number and 'Espèces comptées 115 000 GNF · écart -5 000 GNF', and the button is disabled. Bordereau PDF text contains only 'Total Especes' (no Orange/MTN/Carte). An offline payment made after closure was stored in the 07/11 journal with the late note, and the 06/11 journal was untouched. After sync the cash row turned Réglé without reload, and the 'Actions envoyées' pill hid after 3.0s. BUT sync after reconnect is often delayed, up to about 30s (see issues). Doctor consultation: consult-step-done-6 is absent while on step 6 and present after moving to step 7. The template editor shows only checkboxes of catalog titles (plus the instructions input). Report titles are the 7 template titles. Pill position: desktop [16, 602-742, 208x40-48] in the side nav, no overlap with secretary buttons/inputs. Mobile [216,14,40,40] in the header.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "billing._record_in_journal / close_journal", "issue": "The check for a closed journal and the $inc are not atomic. A payment that arrives at the same instant as the closure can be added to the journal just closed (race). Use an atomic update filtered on status OPEN (upsert) and retry on the next day when it does not match."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CashDesk 'Voir le reçu'", "issue": "Clicking cash-receipt-{id} does nothing: SecretaryDashboard renders <CashDesk> without the onReceipt prop (onReceipt?.(r) is undefined). No popup and no dialog appear.", "selector": "[data-testid^=cash-receipt-]", "priority": "MEDIUM"},
+      {"component": "CashDesk KPIs / row 'Reçu'", "issue": "A payment received after closure (invoice.date = tomorrow) is missing from GET /billing/invoices?date=today. The row correctly shows Réglé (appointment PAID), but 'Reçu 0 GNF' is displayed and kpi-due still counts its fee. Observed: kpi-due 320 000 / 4 consultations while 3 of those rows were Réglé. kpi-cashed also excludes it with no explanation. Compute paid from appointment.invoice_id/payment_status, or also fetch invoices with original_date=today.", "selector": "[data-testid=kpi-due]", "priority": "MEDIUM"},
+      {"component": "SecretaryDashboard Today at 360px", "issue": "Horizontal overflow: scrollWidth 411 > 360. The 'Nouveau RDV' button is cut off and the Déplacer/Annuler actions (StaffApptActions next to appt-to-pay rows) are pushed off-screen. The Caisse tab is fine (scrollWidth 360).", "selector": "[data-testid=today-appointments], [data-testid=secretary-new-appt-btn]", "priority": "MEDIUM"},
+      {"component": "late_note display", "issue": "invoice.late_note 'Paiement du JJ/MM reçu après clôture' is stored but appears nowhere in the frontend (grep late_note gives 0 results): not on the receipt, the journal or the history.", "selector": "n/a", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Offline payment -> back online -> auto send", "issue": "RCA: syncManager.flush runs on the window 'online' event. The first POST /billing/cash fails (requestfailed, the network is not ready yet when 'online' fires), isRetryable then breaks, and the next attempt only comes from the 30s setInterval. Measured over 4 runs: immediate once, about 25s once, not sent within 6s and 10s in the other two. Once sent, the cash list refreshes without reload and the pill hides after 3s. Fix: after a network failure, retry with a short backoff (for example 1s, 3s, 8s) instead of waiting 30s.", "affected_selectors": ["[data-testid=sync-indicator]", "[data-testid^=cash-status-]"]},
+      {"flow": "Offline refresh()", "issue": "SecretaryDashboard.refresh() calls api.get(...).then() without .catch. When offline, 4 unhandled 'Network Error' rejections are raised. In preview the Emergent overlay then covers the page and blocks clicks.", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "Sync pill (desktop side nav)", "issues": ["The pill uses bg-[#0B3A5C], the same colour as the side nav, so it has no visible boundary (it looks like floating text).", "'Pas de connexion, nouvel essai automatique' wraps onto 3 lines in the 208px width.", "In the doctor nav its box overlaps side-nav-avatar-initials (TB) by about 4px at both 1440x900 and 1366x768 (pill bottom 782 / 650). Raise it by about 8px or reserve space."]},
+      {"screen": "Sync pill (mobile header 360)", "issues": ["Pill box [216-256] overlaps the notif-bell box [252-292] by 4px. Visually acceptable, but right-[112px] would make it clean."]},
+      {"screen": "Report kind selector", "issues": ["'Compte rendu de consultation' uses a native <select> instead of the shadcn Select."]},
+      {"screen": "Secretary caisse", "issues": ["Sonner toasts at the top-right cover the cash-subnav buttons for a few seconds after an action."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter71_closure_templates.py", "/app/test_reports/pytest/iter71.xml"],
+  "action_items": [
+    "Pass onReceipt to <CashDesk> (or implement receipt reprint) so that cash-receipt-{id} 'Voir le reçu' works.",
+    "Late payments after closure: count them as paid in CashDesk (Reçu / kpi-due), and show late_note in the receipt/journal UI.",
+    "syncManager: retry quickly (backoff) after a network failure following the 'online' event instead of waiting for the 30s interval.",
+    "Add .catch to the refresh() api calls in SecretaryDashboard (unhandled rejections when offline).",
+    "Fix horizontal overflow on the secretary Today page at 360px (Nouveau RDV / Déplacer / Annuler).",
+    "Sync pill: give it a contrasting background in the navy side nav, avoid the 4px overlap with the doctor avatar (desktop) and the bell (mobile).",
+    "Optional: make the journal increment atomic against closure."
+  ],
+  "critical_code_review_comments": [
+    "CashDesk.jsx: the onReceipt prop is never provided by SecretaryDashboard, so the 'Voir le reçu' button does nothing.",
+    "CashDesk paid/due is computed only from today's invoices list. Late invoices are re-dated to tomorrow, so the computation is inconsistent with appointment.payment_status.",
+    "billing._record_in_journal: find(CLOSED) followed by $inc is not atomic against close_journal.",
+    "SecretaryDashboard.jsx is 430 lines and holds the PDF generation (bordereau + monthly). Consider extracting it to lib/bordereauPdf.js."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter71_closure_templates.py"],
+  "success_rate": {"backend": "100% (4/4 new + 9/9 regression)", "frontend": "~80% (core flows pass; 3 medium bugs + flaky sync delay)"},
+  "seed_data_creation": "Temporary TEST_70/TEST_71 appointments, their invoices/receipts, TEST-doctor journals for 2026-11-06 and 2026-11-07, one TEST report and the test66 seed appointment. All were deleted by id. TEST-doctor report_templates restored. No real data touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run the backend test with: export REACT_APP_BACKEND_URL=... && pytest tests/test_iter71_closure_templates.py -n 0 (it skips the closure test if TEST-doctor already has a journal today or tomorrow, and cleans up both). Seed for the UI: python /tmp/mk70.py (tokens + 120 000 appointment into /tmp/iter70.json), then python /tmp/mk71.py for an extra 80 000 appointment (appended to extra[]). The Emergent preview overlay (unhandled rejection) blocks clicks after going offline: hide it with the style [data-emergent-overlay-host]{display:none}. To measure the sync delay, poll cash-status for 45s after context.set_offline(False). Screenshots: /app/test_reports/sec_*.jpeg, cr_corrige_1440.jpeg, doc_pill_1366.jpeg. Note: tests ran at 23:50 UTC, so the next-day rollover was real (06->07/11).",
+  "rca of the issue": "Delayed offline sync: the 'online' event fires before Chromium's network stack accepts requests, so the first flush fails with a retryable error, breaks out, and relies on setInterval(flush, 30000). Reproduce: open Encaisser, set offline, confirm, set online, then poll. The row stays 'À encaisser' for up to about 30s. Mitigation: schedule a retry with exponential backoff (starting at about 1s) whenever flush stops on a network error."
+}

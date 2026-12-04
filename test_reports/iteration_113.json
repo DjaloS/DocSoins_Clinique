@@ -1,0 +1,47 @@
+{
+  "summary": "Lot 4 suite 1 (écran de consultation, Résumé, Constantes, Ordonnance avec alerte allergie, signature, Encaissement) testé de bout en bout sur le preview avec le médecin démo + 8 tests pytest backend. Presque tout ce qui était demandé fonctionne. Problèmes trouvés : (1) après « Encaisser et terminer », l'écran reste sur l'étape 8 d'une consultation vide marquée « Réglé » ; (2) les vraies consultations sont enregistrées avec started_at=null (le brouillon est supprimé avant l'envoi de /consultations/finish) ; (3) problèmes mineurs d'affichage et de couleurs.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/consultations/finish", "issue": "started_at vaut null pour une consultation terminée depuis l'interface (vérifié en base : consultation b020c248, started_at=None). Cause : finish() dans ConsultationScreen.jsx lance api.delete('/consult-drafts/{pid}') sans attendre, avant flushSync(). Le backend lit started_at dans consult_drafts, qui a déjà été supprimé (routers/consultations.py l.116 et 126)."},
+      {"endpoint": "POST /api/billing/cash (sans appointment_id)", "issue": "Un paiement partiel ou « Paiera plus tard » pour une consultation sans rendez-vous du jour ne garde aucune trace du reste à payer (le statut PARTIAL n'est posé que sur un rendez-vous). La Caisse > Partiels ne le montrera pas."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ConsultationScreen finish()/close()", "issue": "Après « Encaisser et terminer » (POST /billing/cash 200 puis /consultations/finish 200), l'écran reste sur l'étape 8 d'une nouvelle consultation vide qui affiche « 30 000 GNF Réglé », le bouton « Terminer la consultation » et les étapes 1, 2 et 6 cochées. paid, seen, active, followUp et reportMade ne sont pas remis à zéro, et l'écran ne revient ni à la fiche ni à Aujourd'hui. Risque : si le médecin modifie quelque chose ensuite, un brouillon est enregistré avec paid=true et l'encaissement serait sauté à la prochaine reprise.", "selector": "[data-testid=consult-pay-state]", "priority": "HIGH"},
+      {"component": "ConsultReadOnly", "issue": "« Début » affiche l'heure du rendez-vous (item.start_time, 8 h 30) au lieu de l'heure réelle de début de la consultation (started_at, 8 h 32).", "selector": "[data-testid=consult-readonly]", "priority": "LOW"},
+      {"component": "ConsultReadOnly Motif et notes", "issue": "Double point : « frissons le soir.. TDR » (join('. ') alors que le motif finit déjà par un point).", "selector": "[data-testid=consult-readonly-sheet]", "priority": "LOW"},
+      {"component": "ConsultPay paiement partiel", "issue": "Après un encaissement partiel, setPaid(true) fait afficher « Réglé » et « Reçu : Prêt » alors que 20 000 GNF restent à payer.", "selector": "[data-testid=consult-pay-state]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Ordonnance > recherche médicament (DrugSearch.jsx)", "issues": ["Vert encore présent alors qu'il est interdit : rx-drug-free text-[#0A6E4F], survol hover:bg-[#F6FAF7]"]},
+      {"screen": "Autres composants", "issues": ["ClinicalSections.jsx : texte #5A6E65 et fond #FAFBF9 (gris tirant sur le vert)", "SignaturePad.jsx : bordure #C8D2CD et fond #FAFBF9", "DoctorDashboard change-badge : text-[#0A6E4F] (vert)"]},
+      {"screen": "Consultation en lecture seule > Ordonnance", "issues": ["Mise en page incohérente : la posologie de la 2e ligne (Paracétamol 1 g) s'affiche à droite sur la même ligne, celle de la 1re ligne en dessous (flex-wrap justify-between)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter113_lot4_consult.py", "/app/test_reports/pytest/pytest_iter113.xml"],
+  "action_items": [
+    "Après « Encaisser et terminer » / « Terminer la consultation » : remettre à zéro paid, seen, active, followUp et reportMade (et pay=EMPTY_PAY), puis revenir à la fiche patient ou à Aujourd'hui. Ne jamais enregistrer de brouillon avec paid=true après la fin.",
+    "Conserver started_at : supprimer le brouillon serveur seulement après la synchronisation réussie de /consultations/finish, ou envoyer started_at dans le payload de finish.",
+    "ConsultReadOnly : afficher started_at (heure de début réelle) dans « Début » ; éviter le double point entre motif et notes.",
+    "Retirer les derniers verts (#0A6E4F, #F6FAF7, #5A6E65, #FAFBF9, #C8D2CD) dans DrugSearch, ClinicalSections, SignaturePad et le change-badge.",
+    "Optionnel : garder une trace du reste à payer pour un paiement partiel ou « plus tard » sans rendez-vous ; ne pas afficher « Réglé » après un paiement partiel."
+  ],
+  "critical_code_review_comments": [
+    "ConsultRx.addMany : si les familles ne sont pas encore chargées (première ouverture hors connexion, cache localStorage vide), allergyRisk renvoie null et le médicament est ajouté sans contrôle d'allergie. Il faudrait bloquer, ou au minimum prévenir, tant que les familles ne sont pas chargées.",
+    "ConsultationScreen : l'effet sur [patientId, initialStep] remet rxDraft, seen et paid à zéro. Si initialStep change pendant la consultation (myDraft?.step recalculé après reloadDrafts), l'ordonnance en cours peut être perdue.",
+    "payConsult crée un client_ref aléatoire à chaque clic : un nouvel essai après une réponse perdue (timeout sans erreur réseau) peut créer un double encaissement. Il vaudrait mieux un client_ref stable par consultation (consultRef).",
+    "Le bouton Retour enregistre toujours un brouillon (saveNow(true)) : ouvrir une consultation puis revenir sans rien saisir crée une carte « Consultation en cours » sur Aujourd'hui.",
+    "seed_demo_consult : la facture et le reçu de démo créés par pay_cash ne portent pas is_demo_data."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter113_lot4_consult.py"],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "~90% (tous les points demandés vérifiés ; problèmes après la fin de consultation et started_at)"},
+  "test_credentials": "Connexion rapide Médecin (dr.diallo@keneya.gn / SEED_USER_PASSWORD) : fonctionne",
+  "seed_data_creation": "Aucune. Données de test supprimées en base : rendez-vous TEST_iter113 (créneaux libérés), factures, reçus et ajustements du journal de caisse (-30000 x2, -10000), notes et record_history de motif d'allergie, consultation b020c248 avec ordonnance ORD-D2A9DDBA71 (+ prescription_events et rx_share_links), note clinique, 7 notifications d'Aissatou, brouillon de consultation d'Aissatou, signature (signature_png et signature_updated_at retirés). Les antécédents d'Aissatou ont été remis à « Paludisme en 2025 » après le test d'édition (2 entrées record_history supprimées). Restent 2 entrées record_access_log (journal d'audit, non supprimées). Un brouillon de consultation de Mamadou Camara (03:33-03:38) n'a pas été créé par moi et a été laissé en place.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Vérifié et OK : retour, en-tête « 34 ans, femme, 62 kg, allergie : pénicilline », pastille « Enregistré à », 8 étapes visibles à 1440 px (scrollWidth=clientWidth) et barre qui défile à 390 px avec l'étape en cours visible, colonne de droite (5 = rx-preview-card, 8 = consult-sent-to-patient, sinon consult-keep-in-mind), modification du résumé reportée dans À garder en tête, placeholders Ex. 13/8 et IMC 22,8, modèle Angine (paracétamol ajouté, amoxicilline bloquée, Ne pas l'ajouter, motif obligatoire, allergy-override 200), quantités 2 boîtes (21 comprimés), Quantité modifiée par vous effacée si la durée change, compteurs 40x40, Valable et Renouvellement, redirection vers la signature puis retour à l'étape 5 avec la saisie conservée, puis étape 6 et consult-rx-count, encaissement (30 000 GNF / À encaisser / plus tard -> Terminer la consultation / Monnaie à rendre 20 000 / Reste à payer 20 000 / POST cash puis finish 200), consultation démo en lecture seule, Caisse et Agenda. Astuce : après l'ouverture de la consultation, attendre environ 2 s avant de cliquer sur une étape (la reprise du brouillon remet l'étape enregistrée). Pytest : utiliser -n0 et pymongo synchrone (Motor + nouvelle boucle = erreur de boucle).",
+  "rca of the issue": "started_at null : finish() appelle enqueue('consult') puis clearDraft local, puis api.delete('/consult-drafts/{pid}') sans attendre, puis flushSync(). Le DELETE part avant le POST /consultations/finish, qui ne trouve plus le brouillon (routers/consultations.py l.116). Écran figé après la fin : finish() ne remet à zéro que le formulaire, rxRefs, rxText et consultRef. active reste « 8 », paid reste true (posé par close()), et rien ne ramène à la fiche."
+}

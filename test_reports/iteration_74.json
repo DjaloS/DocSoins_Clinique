@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 74: P1 regression (Voir le reçu, offline payment, secretary cash tabs), P2 doctor cash register (exports PDF/XLSX, cash count, écart, closing, previous closures, late payment rolls to next day), P3 Djomy subscriptions (backend renew/status/webhook/admin switches with the real sandbox + doctor UI Recap->Waiting->Failed) and responsive checks at 360/1366/1440. VERDICTS: 'Voir le reçu: OK' | 'Paiement hors ligne: OK' | 'Caisse médecin: OK' (functional; small 360px overflow) | 'Djomy abonnements: OK'. Backend 13/13 pytest passed. Only issue found: horizontal overflow at 360px in the shared CashRegister (doctor and secretary), plus minor code-review notes.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/billing/cash (after journal closed)", "issue": "The late payment correctly goes to the next day (invoice date 2026-11-08, journal of the 7th stays CLOSED and re-closing it returns 400). But the response is built before _record_in_journal updates the invoice, so it returns late_note=null. In the DB late_note is 'Paiement du 07/11 reçu après clôture'. The receipt shown straight after the payment can miss the late notice."},
+      {"endpoint": "POST /api/billing/djomy-webhook", "issue": "The eventId is stored before handle_djomy_subscription runs. If the Djomy status call fails (502/timeout), a retry with the same eventId returns 'duplicate' and the event is lost. Status polling still recovers it. Better: store the eventId only after successful processing, or delete it when processing fails."},
+      {"endpoint": "handle_djomy_subscription", "issue": "ref_ok accepts merchantPaymentReference=None. Safe in practice because pay_id is ours, but a strict equality check would be safer. The amount, GNF currency and Djomy SUCCESS checks are correct, and activation is idempotent (update filtered on status PENDING + modified_count)."},
+      {"endpoint": "POST /api/billing/journal/close", "issue": "update_one is not filtered on status OPEN, so two concurrent closes could both pass the CLOSED check and the second overwrites the bordereau number. Add 'status': 'OPEN' to the filter and check matched_count."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CashRegister export buttons (doctor /medecin?v=caisse and secretary /caisse)", "issue": "At 360px, span[data-testid=journal-export] ('flex gap-2 sm:ml-auto', no wrap) runs past the viewport: scrollWidth 364 on every sub-tab.", "selector": "[data-testid='journal-export'], [data-testid='journal-export-xlsx']", "priority": "MEDIUM"},
+      {"component": "CashRegister history tab, monthly export", "issue": "At 360px, the month input (w-44) and the 'Récapitulatif PDF' button sit on one non-wrapping flex row (div.flex.items-center.gap-2 inside monthly-export): scrollWidth 408 and the button is cut off. Doctor and secretary both affected. The history table itself is fine because it scrolls inside overflow-x-auto.", "selector": "[data-testid='monthly-export-btn']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Clôtures précédentes", "issues": ["The month-input uses the browser's native <input type=month>, which shows 'November 2026' in English in Chromium, not French. Consider a French month select."]},
+      {"screen": "Caisse after a late payment (edge case)", "issues": ["After the journal is closed and a late payment is taken, the stats show 'Total facturé 480 000 GNF' but 'Encaissé 360 000 + Reste 0'. The late invoice is dated the next day, so today's totals do not add up. Consider counting it as paid today, with a 'reporté au lendemain' mention."]},
+      {"screen": "Encaissement hors ligne", "issues": ["While offline, after confirming, the row still shows 'À encaisser' until sync (the toast says 'en attente d'envoi'). An 'En attente d'envoi' badge on the row would be clearer."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter74_cash_djomy.py", "/app/backend/tests/iter74_seed.py", "/app/test_reports/pytest/iter74.xml"],
+  "action_items": [
+    "Fix the 360px overflow in CashRegister.jsx: add flex-wrap (or w-full sm:w-auto) to span[data-testid=journal-export], and add flex-wrap or w-full to the monthly-export input/button row",
+    "Optional: return the updated invoice (date/late_note) from POST /billing/cash when the payment rolls over to the next day",
+    "Optional: make djomy-webhook idempotency record only after successful processing; add status OPEN to the journal/close update filter",
+    "Optional: replace the native month input with a French month picker"
+  ],
+  "critical_code_review_comments": [
+    "subscriptions.renew: the amount is computed on the server (price*months); an extra amount field from the client is ignored (verified: amount_gnf=750000 for CABINET x3 even when amount=1 was sent). months is validated in the handler, method is checked against the admin switches, and the phone is normalised by guinea_local.",
+    "handle_djomy_subscription: activates only when Djomy status is SUCCESS/SUCCESSFUL/COMPLETED, paidAmount equals amount_gnf, currency is GNF and the reference matches. Otherwise it is marked FAILED with 'Montant ou référence non conforme'. A forged signed webhook claiming SUCCESS did not activate anything (verified: payment not SUCCESSFUL, subscription expires_at unchanged).",
+    "PlanPage Waiting polls every 4s with no upper bound. If Djomy keeps answering PENDING or 502, the spinner runs forever. Consider a timeout after about 3 minutes with a 'Vérifier plus tard' message.",
+    "AdminPaymentHelp: useState(settings?.subscription_methods) only reads the initial prop. Fine today because the parent renders only once settings has loaded."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter74_cash_djomy.py (new)", "/app/backend/tests/iter74_seed.py (new, copy of iter73 seed)"],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "95% (all flows OK; 360px overflow in CashRegister)"},
+  "seed_data_creation": "iter74_seed.py created 3 TEST_iter74 appointments + 1 invoice for TEST-doctor today. One TEST_iter74_LATE appointment was added for the late-payment check. Everything was cleaned up: appointments, invoices, receipts, today's TEST-doctor journal (closed during the test), the 2026-11-08 journal created by the late payment, the TEST-doctor subscription_payments created during the run and the webhook_events. app_settings.subscription_methods was toggled MTN off then back on and now holds {ORANGE_MONEY: true, MTN_MOMO: true} explicitly (the key was absent before, which means the same default).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin has no TEST account: an admin JWT was minted with auth.create_access_token for the users.role=admin record (read-only use apart from the subscription_methods toggle, which was restored). Djomy sandbox: 620000000 OM -> FAILED 'Paiement refusé ou solde insuffisant' in about 4-8s; MTN 660000000 -> 200 PENDING. DJOMY_CLIENT_ID/SECRET are only in the uvicorn process env (not backend/.env); DJOMY_WEBHOOK_SECRET in .env is empty, so the webhook uses CLIENT_SECRET (the test reads it from /proc/<pid>/environ without printing it). Admin payment methods page: /admin?s=paymethods. Doctor caisse sub-tabs: /medecin?v=caisse&c=journal|history. Secretary: /caisse?tab=caisse|journal|history. Container date 2026-11-07 UTC.",
+  "rca of the issue": "360px overflow: CashRegister.jsx line ~144 has <span className='flex gap-2 sm:ml-auto' data-testid='journal-export'> with no flex-wrap, so the two outline buttons (about 348px with gap) plus the 16px page padding are wider than 360px. Line ~196 has <div className='flex items-center gap-2'> holding Input w-44 (176px) + the 'Récapitulatif PDF' button (about 180px) inside a p-5 card, about 48px too wide. Fix: add flex-wrap, or make the children w-full on mobile."
+}

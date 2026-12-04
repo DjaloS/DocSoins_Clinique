@@ -1,0 +1,35 @@
+{
+  "summary": "Three independent frontend-focused runs exercised the deployed Nymba Soin app. No frontend bugs were reported. The rebrand, Guinée logo and stethoscope branding, doctor statistics charts and API data, admin district-revenue chart and API data, all four role redirects, logout, and the Caisse Virtuelle UI regression paths were verified successfully. Only full Mobile Money/cashier payment submission was not executed to avoid creating persistent financial records, so no payment-creation conclusion is claimed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "critical_code_review_comments": [],
+  "action_items": [],
+  "test_report_links": [],
+  "updated_files": [],
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "checked_and_working": [
+    "Landing page displays Nymba Soin, with no visible Kénèya/Keneya branding; the branded document title and metadata were also verified.",
+    "The red Guinée logo at data-testid=guinee-logo is visible and loaded successfully, and the green stethoscope branding icon is rendered.",
+    "Login and register screens display Nymba Soin without visible legacy branding; a mobile viewport check also passed with the main CTA visible.",
+    "All four seeded role login flows redirected correctly: admin -> /admin, médecin -> /medecin, secrétariat -> /caisse, patient -> /patient.",
+    "Doctor Statistics at data-testid=tab-doctor-stats rendered data-testid=doctor-stats with two Recharts SVGs, the 7-day revenue and daily appointment labels, and Espèces/Orange Money/MTN MoMo cards.",
+    "GET /api/appointments/stats returned HTTP 200 with revenue_by_day, appointments_by_day, revenue_by_method, total_revenue, and total_appointments.",
+    "Admin dashboard rendered data-testid=revenue-by-district with the Revenus par quartier de Conakry title and a Recharts BarChart.",
+    "GET /api/admin/stats returned HTTP 200 with revenue_by_district data; visible bars included Kaloum, Dixinn, and the uncategorized bucket.",
+    "The data-testid=logout-btn control returned doctor, admin, secretary, and patient sessions to /login successfully.",
+    "Caisse Virtuelle loaded for the secretary role; Orange Money/cash method switching, phone input, cash change calculation of 50,000 GNF for 150,000 received and 200,000 amount, and Journal de caisse rendered correctly.",
+    "No application JavaScript exceptions or application error elements were observed during the exercised flows; expected anonymous /auth/me HTTP 401 responses did not break rendering."
+  ],
+  "not_reachable": [
+    "A full successful Mobile Money confirmation/polling transaction was not executed because the operator confirmation is simulated and would create a payment record.",
+    "A successful cashier payment submission was not executed in the frontend-only runs to avoid creating additional persistent financial records; cashier UI interactions and cash calculation were exercised instead."
+  ]
+}

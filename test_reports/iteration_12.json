@@ -1,0 +1,30 @@
+{
+  "summary": "Iteration 12: Tested appointment 'Déplacer le RDV' (reschedule) feature end-to-end. Backend: 10/10 pytest pass covering happy path (unpaid + PAID), slot swap (old freed / new booked), reschedule_count/history, multi-move, errors (<48h -> 'Moins de 48 h : contactez le cabinet', wrong doctor slot -> 'Créneau invalide...', already-booked -> 'plus disponible', unknown slot, other patient 404, staff 403), and cancel-on-PAID -> 400 'Rendez-vous payé, non remboursable : vous pouvez le déplacer'. GET /api/appointments/mine returns can_move + move_block_reason. Frontend: appt-policy and booking-policy texts verified; 5 Mariama Diallo cards with <48h RDVs correctly show disabled Déplacer + Annuler and 'Moins de 48 h : contactez le cabinet · +224620000002' (cancel-blocked-{id}); created a far-future TEST appt, Déplacer le RDV opened reschedule-dialog, 7 days + 14 slots loaded, selected a slot, reschedule-confirm-btn produced toast 'Rendez-vous déplacé au ...' and the card date switched from 10 oct to 08 oct in-place. UI data-testids: move-appt-{id}, cancel-appt-{id}, cancel-blocked-{id}, paid-no-refund-{id}, appt-policy, booking-policy, reschedule-dialog, reschedule-day-{date}, reschedule-slot-{id}, reschedule-confirm-btn — all present and functional.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/run_r8/backend_test.py",
+    "/app/test_reports/pytest/iteration_12.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "appointments.py reschedule correctly uses atomic $set+$inc+$push+$unset in a single update and only frees the old slot after locking the new one with a conditional update ({id, is_booked:false}), eliminating race conditions.",
+    "payment_status, invoice_id, patient_* are preserved across reschedule — PAID appointments move without losing their invoice link (confirmed via test).",
+    "RescheduleDialog filters future slots using UTC comparison (new Date(`${s.date}T${s.start_time}:00Z`)) which matches backend's _starts_at UTC assumption (Conakry = UTC+0). Consistent.",
+    "RescheduleDialog shows a warning when the chosen new slot is itself <48h ('Attention : ... il ne pourra plus être déplacé.'). Good UX nudge, but backend still allows it; could optionally block server-side if business rule tightens.",
+    "MyAppointments.jsx renders only one Blocked line per card: when move_block_reason exists it is shown as cancel-blocked-{id}; otherwise cancel_block_reason is shown as paid-no-refund-{id}. The test-id names are slightly misleading (cancel-blocked contains both <48h and 'non annulable' cases, paid-no-refund only shows for PAID) but matches the review spec exactly.",
+    "GET /api/appointments/mine still uses get_current_user instead of require_roles('patient'); non-patient staff tokens would just see an empty list — not sensitive but could be tightened for clarity (same note as iteration_11).",
+    "Reschedule endpoint silently $unset reminder_sent_at/reminder_status so the SMS reminder cron re-fires for the new date — nice touch and verified correct in code."
+  ],
+  "updated_files": [
+    "/app/backend/tests/run_r8/backend_test.py",
+    "/app/test_reports/iteration_12.json"
+  ],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "100% (policy texts, blocked <48h banner, dialog open/day/slot/confirm, card updates, toast)"},
+  "test_credentials": "patient@keneya.gn / Passer123! and secretariat@keneya.gn / Passer123! from /app/memory/test_credentials.md",
+  "seed_data_creation": "Created transient TEST_* appointments and one <48h slot in DB during tests. Session teardown purges all appointments with reason starting 'TEST_' (frees their slots) and invoices with patient_name starting 'TEST_'. Verified: 0 residual TEST artefacts after run (purge logs: 'TEST appts to purge: 1' from the UI flow was cleaned manually post-run).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Reschedule API: POST /api/appointments/{id}/reschedule {slot_id} (patient role only). Rules in _move_block: non-active/past -> 'Rendez-vous non modifiable'; <48h -> 'Moins de 48 h : contactez le cabinet'. Slot must belong to same doctor (400 'Créneau invalide...'); must be free (400 'plus disponible' via atomic $set with filter is_booked:false); must not be past. On success: slot_id/date/start_time/end_time updated, reschedule_count $inc 1, reschedule_history pushed {from_date, from_time, at}, reminder_sent_at/reminder_status unset, payment_status/invoice_id preserved. Cancel on PAID -> 400 'Rendez-vous payé, non remboursable : vous pouvez le déplacer'. UI test-ids: appt-policy, booking-policy, move-appt-{id}, cancel-appt-{id} (only for unpaid), cancel-blocked-{id} (move_block_reason banner), paid-no-refund-{id} (cancel_block_reason banner when move is still OK — i.e., PAID >48h), reschedule-dialog, reschedule-days, reschedule-day-{yyyy-mm-dd}, reschedule-slots, reschedule-slot-{id}, reschedule-confirm-btn, reschedule-no-slots. Preview backend 'now' is around 2026-10-06T21:00Z — use slots dated >= 2026-10-10 to test >48h paths. pytest.ini forces xdist -n 2 --dist loadscope; use -n 0 for stateful suites that create/consume shared slots (this one does).",
+  "rca of the issue": "N/A — no defects found. Initial parallel pytest run exhibited slot booking races between workers (two tests racing to book the earliest free slot); re-running with -n 0 produced 10/10 green. Recommendation for future iterations: when a suite mutates shared slots, pin it to a single xdist scope by putting all tests in one class (loadscope) — already the case here, but booking the 'first free future slot' from multiple classes still collides. Alternative: inject per-test unique slots via DB insert."
+}

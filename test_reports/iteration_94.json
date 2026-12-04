@@ -1,0 +1,47 @@
+{
+  "summary": "Tested the pre-lot-1 corrections and patient space lot 1 on preview, backend (pytest, 10 tests) and UI (Playwright at 1920, 390 and 360). Most features work: Dr→Dr migration (no 'Dr.' left in the DB or UI), doctor KPI at 360 (two clean lines; 'Attente moyenne' shows '4 min' for a walk-in 4 minutes in), next appointment card (date with 'dans 3 jours', 'arrivez 10 min avant', 150 000 GNF 'à régler au cabinet', address, .ics download, Déplacer dialog, Annuler dialog cancels), latest documents, rebook with next slot, 4 quick cards, rx screen (SVG QR, ORD- code, '2 boîtes', PDF download, offline-ready label; still works offline after reload once the service worker is in control), /verifier/<8 chars> shows 'A. S. · né(e) en 1990', desktop header (Trouver un médecin, Mon espace, bell, AS initials, name, Déconnexion, no tab row), 4-button bottom nav at 90x56 with the right active state, public footer, access page (exact intro, Médecins autorisés (1)→(0) after Retirer l'accès, history on the same page), profile (Téléphone, e-mail checkable, WhatsApp/SMS disabled with 'Bientôt', PATCH keeps ['EMAIL']), DMP text, no 'Sélectionnez un rendez-vous'. Found one CRITICAL backend regression (fixed): walk-in appointments were never saved. Also found 1 environment blocker and 3 UI bugs.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/walkin/new (routers/walkin.py _create_walkin)", "issue": "REGRESSION, FIXED BY TESTER: when arrived_at was added, `await db.appointments.insert_one(dict(appt))` was deleted. The API returned an appointment, but nothing was saved, so walk-in patients never appeared in the doctor's day or waiting room. The line is restored; walk-in now saves with arrived_at (verified).", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "Preview environment / GET /api/doctors, POST /api/appointments/book", "issue": "The demo doctor Dr Mariama Diallo is hidden from /annuaire (SHOW_DEMO_DOCTORS not set in backend/.env, and the doctor has no schedule.days). The annuaire is empty, and patient booking returns 403 'Ce médecin n'accepte pas encore de réservation en ligne'. The requested flow 'book as demo patient in /annuaire' cannot be done. To test, the tester temporarily set is_demo=false plus a schedule, then restored them."},
+      {"endpoint": "GET /api/appointments/mine (clinic_street)", "issue": "clinic_street comes from doctor.address ('Clinique Kaloum, Conakry'), which already includes the city. The address line shows 'Clinique Kaloum, Conakry, Boulbinet, Conakry' (Conakry twice). The clinic's own street/landmark is not used. The .ics LOCATION uses a different format ('Centre Médical de Kaloum, Boulbinet, Kaloum, Conakry, Guinée')."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PatientHome (no appointment, mobile)", "issue": "When there is no appointment, mobile shows two 'Prendre rendez-vous' buttons: next-appt-none-book inside the card and home-book-btn-mobile right under it. home-book-btn-mobile is always rendered (PatientHome.jsx line 51). It should only render when d.next exists.", "selector": "[data-testid=home-book-btn-mobile]", "priority": "MEDIUM"},
+      {"component": "ScrollTop (App.js) / RxScreen and patient subpages", "issue": "ScrollTop only watches pathname. Going from /patient to /patient?tab=documents&rx=<id> (or to the quick-card subpages) keeps the old scroll position. At 390px, tapping 'Voir' opens the rx screen at scrollY≈579, so the QR code is off-screen and the user sees the bottom of the page. Fix: also depend on location.search.", "selector": "[data-testid=rx-screen]", "priority": "MEDIUM"},
+      {"component": "HomeCards DocRow (rx)", "issue": "Prescription rows have 'Voir' and '· QR pharmacie' but no 'Télécharger' (the spec asks for Voir / Télécharger / QR pharmacie). On mobile, only 'Voir' shows, because 'QR pharmacie' has the hidden sm:inline-flex classes.", "selector": "[data-testid^=home-doc-qr-]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Patient home 360px", "issues": ["'Vous n'avez pas de rendez-vous' breaks as 'rendez-' / 'vous' (hyphen split)", "The home card says 'arrivez 10 min avant', but the MyAppointments instructions say 'Présentez-vous 15 minutes avant' (inconsistent)"]},
+      {"screen": "Doctor today KPI", "issues": ["ARRIVED walk-ins are counted in '1 à venir' on kpi-appts while they are already in the waiting room (TodayView line 73). Check whether this is intended."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter94_patient_lot1.py", "/app/test_reports/pytest/iter94.xml"],
+  "action_items": [
+    "Keep the restored insert_one in routers/walkin.py _create_walkin (critical regression)",
+    "Render home-book-btn-mobile only when there is an upcoming appointment",
+    "Make ScrollTop in App.js also react to location.search so the rx screen and subpages open at the top",
+    "Add 'Télécharger' (PDF) to prescription rows in Mes dernières ordonnances, and show QR pharmacie on mobile",
+    "Remove the repeated city in the address (do not add clinic_city/district if already in clinic_street, or use the clinic's own street/landmark)",
+    "Make the demo doctor bookable on preview (SHOW_DEMO_DOCTORS=true and a schedule), or say this flow is not testable",
+    "Align the arrival time instruction (10 min vs 15 min)"
+  ],
+  "critical_code_review_comments": [
+    "walkin.py: insert_one was accidentally removed in the same diff that added arrived_at. Check the other checkpoint diffs for similar accidental deletions.",
+    "consultations._send_rx still reads the legacy patient.notify_channel (default 'WHATSAPP'), not the new notify_channels list.",
+    "server._strip_dr_dot scans every collection (including drug_catalog with 13k documents) on each startup. Limit it to the relevant collections, or run it once and record a flag.",
+    "ProfileForm: the login response has no notify_channels (only the legacy notify_channel). The UI falls back to ['EMAIL'], which is fine."
+  ],
+  "updated_files": ["/app/backend/routers/walkin.py (restored appointments.insert_one)", "/app/backend/tests/test_iter94_patient_lot1.py"],
+  "success_rate": {"backend": "90% (9/10; the 1 failure is the preview demo doctor visibility)", "frontend": "85% (3 UI bugs, everything else works)"},
+  "seed_data_creation": "Temporary only. All created data was deleted with a full before/after snapshot diff: appointments, consultations, prescriptions, events, rx_share_links, record_shares, access logs, notifications, email_log, patient_records, TEST_ walk-in users. Restored: the demo doctor document (is_demo, schedule, signature and ONMG removed), the demo patient user and the slot is_booked flags. The DB is back to its initial counts.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The demo doctor is not public on preview (no SHOW_DEMO_DOCTORS, no schedule). The test fixture temporarily sets is_demo=false plus a schedule; prescriptions also need signature_png and onmg_number on the doctor. Take a snapshot with /tmp/snap.py snap before testing and run /tmp/snap.py clean after (diffs all collections by _id and restores the doctor, patient and slots). Quick-login testids: quick-login-patient, quick-login-médecin. To test rx offline, wait for navigator.serviceWorker.controller and reload once online before calling set_offline. Avatar testid is header-avatar-initials when there is no photo.",
+  "rca of the issue": "Walk-in: the git diff of routers/walkin.py (checkpoint 2715bfa) shows '-    await db.appointments.insert_one(dict(appt))' removed next to '+ arrived_at'. Reproduction: POST /api/walkin/new returns 200 with an appointment, but db.appointments stays empty. Mitigation: line restored. Scroll: the ScrollTop useEffect depends on [pathname] only."
+}

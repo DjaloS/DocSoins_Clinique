@@ -1,0 +1,46 @@
+{
+  "summary": "Tested Part B (offline resilience) and Part C (Brevo delivery webhook + admin email log). Part A was not tested, as requested. Backend: 9/9 pytest pass. Checked: book idempotency via client_ref (same appointment returned), cancel called twice (200 both times), cash idempotency (1 invoice), Brevo webhook (wrong token 404; hard_bounce changes the row to bounced with the reason; blocked; a later 'delivered' does not overwrite a failure; 'opened' is ignored), admin_emails returns items without message_id/to_hash plus repeated_failures (count=2), and a patient gets 403. Frontend (Playwright with cookie JWT): offline prescription works (stored encrypted, plaintext not found in IDB; indicator, panel 'En attente d'envoi', then 'Envoyé' after reconnect). Offline cash is queued (toast shown) and sent once: 1 invoice, no duplicate. Offline and slow banners appear (CDP 2000ms/50KB/s). Logout empties pending/drafts/keys/cache. Offline booking shows booking-queued; after the slot is taken it shows 'Échec, réessayer' with 3 nearest suggestions. Choosing a suggestion works from /patient but NOT from the booking confirmation screen (bug). Offline cancel is queued and sent (DB CANCELLED), but the list is not refreshed. Admin email-log shows every status label and the repeated-failure block.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "mailer.deliver (backend/mailer.py:73)", "issue": "Walk-in patients without an email get the placeholder 'patient-xxx@sans-email.guidoc' (routers/patients.py:68). deliver() only skips addresses ending in '.local', so real Brevo emails go to an invalid domain. The admin log shows 'pa•••@sans-email.guidoc envoyé' rows. Brevo will return hard bounces, which harms sender reputation and fills repeated_failures. Fix: skip any address ending in '@sans-email.guidoc' (or a shared is_placeholder_email helper).", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/notifications/brevo-webhook/{token}", "issue": "A body that is a JSON array or not valid JSON returns 500 (ev.get on a list / request.json() raises). Brevo retries on 5xx. Wrap it in try/except, accept a list of events, and return 200/400."},
+      {"endpoint": "POST /api/appointments/book & /api/billing/cash", "issue": "Idempotency is check-then-insert with no unique index on client_ref, and book sets client_ref in a second update after the insert. Two concurrent retries could both get through. On book the second one gets a 400 'créneau plus disponible', which the client marks as a conflict with suggestions even though the first request succeeded. Put client_ref in the insert and add a sparse unique index (patient_id, client_ref) / (doctor_id, client_ref)."},
+      {"endpoint": "syncManager conflict detection", "issue": "Any 400 on 'book' is treated as a slot conflict ('Ce créneau n'est plus libre' + suggestions), including 'Mode invalide' or video not available. Check the detail text or use 409 for conflicts."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DoctorProfile.jsx + OfflineSync suggestions", "issue": "If the user is still on the /medecin/{id} 'booking-queued' confirmation screen when the conflict is reported, clicking a suggested-slot-* changes the URL to ?slot=... but the page keeps showing the stale 'Réservation en attente d'envoi' screen. The `confirmed` state is never reset, so the slot picker with the preselected slot never appears. From /patient it works (slot preselected, verified). Fix: in the wantedSlot effect, call setConfirmed(null), or use key={location.search}.", "selector": "[data-testid^='suggested-slot-']", "priority": "HIGH"},
+      {"component": "MyAppointments.jsx offline cancel", "issue": "After the queued cancel is sent ('Actions envoyées'; DB status CANCELLED), the appointment list is not reloaded and still shows 'Confirmé' with the Annuler button. Reopening offline also shows 'Confirmé' because the encrypted cache 'appts:mine' is not updated with the cancellation. Subscribe to the syncManager 'synced' event (as ConsultationScreen does) and reload, and update the cache on optimistic cancel.", "priority": "MEDIUM"},
+      {"component": "DoctorProfile.jsx", "issue": "If GET /doctors/{id} fails (404 for demo or hidden doctors), the page spins forever with no error message, because of `if (!doctor) return <Loader/>`.", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "pending-actions-panel", "issues": ["The status text 'En attente d'envoi' touches/is clipped at the right edge of the 320px panel"]},
+      {"screen": "DoctorProfile waitlist", "issues": ["The waitlist date field looks like a native browser date input ('jj/mm/aaaa') instead of the shadcn Calendar"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter44_offline_brevo.py", "/app/backend/tests/_mint_iter44.py", "/app/test_reports/pytest/pytest_iter44.xml"],
+  "action_items": [
+    "Skip sending email to @sans-email.guidoc placeholder addresses in mailer.deliver (real Brevo sends to an invalid domain are happening now)",
+    "Reset the DoctorProfile `confirmed` state when ?slot= changes so that picking a suggested slot from the booking-queued screen shows the preselected slot",
+    "Reload MyAppointments after the syncManager 'synced' event and update the secure cache on optimistic cancel",
+    "Make the Brevo webhook robust to array or invalid JSON bodies (no 500)",
+    "Store client_ref in the insert and add unique indexes for appointments/invoices client_ref; distinguish slot-conflict errors (409) from other 400s",
+    "Show an error state on DoctorProfile when the doctor fetch fails"
+  ],
+  "critical_code_review_comments": [
+    "notifications_center.admin_emails exposes the masked 'to' in repeated_failures (fine). The webhook uses a constant-time token compare (good).",
+    "CashierPanel: onPaid is not called when a queued cash entry is synced later, so the consultation step / appointment payment status is not refreshed in the UI",
+    "seed.py sets is_demo True for Dr. Mariama Diallo at every backend startup (it flipped during testing), so testers must set is_demo False again after any reload"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter44_offline_brevo.py", "/app/backend/tests/_mint_iter44.py"],
+  "success_rate": {"backend": "100% (9/9 pytest); 1 high issue found in code review/logs (placeholder emails sent)", "frontend": "~80% (8 flows tested; 1 high + 1 medium UI bug)"},
+  "seed_data_creation": "Temporary only. Cleanup done: 18 appointments with reason TEST_* deleted (this also removed older TEST_ appointments from earlier iterations; their invoices from Oct 07 are now orphans and were left in place); 2 test invoices + 1 receipt + the daily_cash_journal created today (6000 GNF) deleted; test prescription ORD-211626EABF deleted; 5 TEST email_log rows deleted; 3 patient notifications deleted; slots freed; Dr. Mariama Diallo is_demo restored to True. Real email_log rows for the test bookings/receipts were kept.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Auth: mint cookies with `python /app/backend/tests/_mint_iter44.py <email>` (it refreshes last_seen_at for pros; tokens expire after 15 min). The secretary account has no mfa_enabled, so its pro routes return 403. The cashier was tested through doctor Consultation step 7. Set doctors.is_demo False for 0c485e68-... before booking tests (a backend restart re-seeds it to True). Conflict flow: run a background `sleep N; mongosh set slots.is_booked true` while the browser is offline. Slot used: 2026-11-05 10:00 (ed282917-...).",
+  "rca of the issue": "Suggestion-pick bug: DoctorProfile keeps the `confirmed` state when only the search param changes (same route component, same id), so the confirmation branch is still rendered. Placeholder email bug: patients.py creates '@sans-email.guidoc' addresses, but mailer only filters '.local'."
+}

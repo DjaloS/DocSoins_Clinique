@@ -1,0 +1,34 @@
+{
+  "summary": "Iteration 25 — Full validation of NimbaSoins final upgrade (Djomy payments, Nimba WhatsApp/SMS, rebrand, iter24 regression). Backend pytest: 9/9 new iter25 cases pass covering (A1) djomy.api_key() returns clientId:HMAC-SHA256(clientId,clientSecret) in hex via subprocess with env overridden, (A2) djomy.valid_webhook() enforces 'v1:' prefix + hex HMAC of raw body with DJOMY_WEBHOOK_SECRET using hmac.compare_digest (True for good signature, False for wrong digest / empty / v2), (B) POST /api/billing/djomy-webhook returns 503 'Djomy non configuré' when keys empty, (C) old POST /api/billing/lengo-webhook correctly removed → 404, (D) secretary cash flow via staff-book + /api/billing/cash sets invoice SUCCESSFUL + appointment CONFIRMED+PAID, sms_status=SIMULATED and sms_channel='sms' (no WA template configured), (E) secretary push-ussd /api/billing/push-ussd returns PENDING with provider=SIMULATED + ussd_code *144#, background callback flips to SUCCESSFUL (confirmed appt) within ~6s, (F) online-pay teleconsultation SIMULATED flow — admin PATCH /api/admin/settings to enable flags, doctor telemed flags set, patient books VIDEO slot, POST /api/billing/online-pay returns PENDING+SIMULATED, GET /api/billing/online-pay/{id} works; flags restored after test, (G) patient reschedule records last_notification.kind='moved' with secretariat_sms array, (H) no 'NimbaSoin' (without s) in backend .py source. Iter24 regression also re-run: 13/13 pass. Frontend (real browser): landing, login, register, pro-register, patient dashboard all render with 'NimbaSoins'; footer-brand text matches exactly 'NimbaSoins Plateforme de e-santé en Guinée'; brand-mark-svg present. BrandMark SVG uses tricolor gradient (CE1126/FCD116/009460). OnlinePayPanel source confirmed to open data.payment_url when returned by Djomy and expose testids online-pay-link + online-pay-link-btn.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter25_djomy_rebrand.py",
+    "/app/backend/tests/test_iter24_dlr_sms.py",
+    "/app/test_reports/pytest/iter25.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "backend/djomy.py:28 api_key() reads os.environ with [] subscript — if a worker ever imports but DJOMY_CLIENT_ID is unset it raises KeyError. Guarded by djomy_live() check at every call site so OK, but could use os.environ.get for symmetric error.",
+    "backend/djomy.py:36 valid_webhook() reads os.environ['DJOMY_WEBHOOK_SECRET'] without pre-check — again shielded by djomy_live() in webhook endpoint, but a direct call with empty secret would 500 instead of 401.",
+    "backend/routers/billing.py:188 online_pay() does not call assert_cabinet because the ownership check (patient_id = user) is implicit; verified correct — only patient's own appt can be paid.",
+    "backend/routers/billing.py:238 djomy-webhook returns {status:'ignored'} with 200 when invoice not found; silent for debugging but intentional for idempotence.",
+    "backend/sms.py: _normalize() prepends '224' only for 8/9 digit numbers; already-E.164 numbers like '+224620000003' get stripped to '224620000003' which is correct, but shorter malformed numbers are passed through unchanged → provider would reject. _patient_sms detects via send_sms returning no_number only when len<10. Benign for current flows.",
+    "During testing, /app/frontend/public/index.html had been edited on disk to 'NimbaSoins' but the running CRA dev server was serving a cached version with 'NimbaSoin' (singular) in <title>, <meta description>, <meta apple-mobile-web-app-title>. A supervisorctl restart frontend fixed it. Main agent should know a frontend restart was required after the index.html edit.",
+    "Minor: OnlinePayPanel.jsx line 56 anchor uses target='_blank' with rel='noopener noreferrer' — good; however the open-on-pay side effect (window.open) is already triggered on submit (line 41), so after returning from gateway the user may re-click 'Ouvrir la page de paiement' which creates two popups. Acceptable UX but could be de-duplicated."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter25_djomy_rebrand.py"
+  ],
+  "success_rate": {"backend": "100% (9/9 iter25 + 13/13 iter24 regression)", "frontend": "100% (rebrand + testids verified)"},
+  "test_credentials": "admin souleymaned441@gmail.com / Keneya2026!, doctor dr.diallo@keneya.gn / Passer123!, secretary secretariat@keneya.gn / Passer123!, patient patient@keneya.gn / Passer123!",
+  "seed_data_creation": "All TEST_ prefixed slots/appointments/invoices created during tests are deleted in each test's finally block. Admin feature flags (video_teleconsultation_enabled, online_payment_enabled) and doctor telemed flags are snapshotted and restored. Keys in /app/backend/.env left empty for Djomy and Nimba WA templates (SIMULATED mode) as requested.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Djomy SIMULATED behaviour: /api/billing/push-ussd returns provider='SIMULATED' with status='PENDING' and background _simulate_operator_callback (6s) flips to SUCCESSFUL (~90% deterministic by sha256(invoice_id)%10). /api/billing/djomy-webhook returns 503 when any of DJOMY_API_URL/CLIENT_ID/CLIENT_SECRET/WEBHOOK_SECRET is empty. Signature header expected format: 'v1:<hex HMAC-SHA256 of raw body with DJOMY_WEBHOOK_SECRET>'. Keep /app/frontend/public/index.html with 'NimbaSoins' — if you edit, restart the frontend supervisor to flush dev-server HTML cache. Nimba WhatsApp fallback: _patient_sms reads NIMBA_WA_TEMPLATE_{CONFIRM,REMINDER,ALERT} from env; when empty, sms.send_sms uses SMS channel; sms_channel field is set accordingly on the appointment doc.",
+  "rca of the issue": "No functional bug. One operational note: the dev CRA server was caching the previous index.html (with 'NimbaSoin') and only reflected the on-disk 'NimbaSoins' rebrand after `sudo supervisorctl restart frontend`. Content on disk is correct — this is purely a cache artefact to be aware of."
+}

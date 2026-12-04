@@ -1,0 +1,44 @@
+{
+  "summary": "Tested new patient history feature (GET /api/patients/{id}/history) with strict cabinet scoping. 8/8 pytest tests pass. Found and fixed one critical runtime bug in Doctor DMP UI (prescriptions.items undefined -> React crash). All UI flows (doctor DMP, secretary Caisse) now show cabinet-scoped history with correct sections.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/run_r5/backend_test.py",
+    "/app/test_reports/pytest/iteration_9.xml"
+  ],
+  "critical_code_review_comments": [
+    "FIXED (patients.py history): The endpoint was projecting prescription field `items` which does not exist in Mongo — the real field is `encrypted_items` (AES-GCM). The response therefore returned prescriptions without `items`, causing a React runtime crash in PatientHistory.jsx (`p.items.map(...)` -> Cannot read properties of undefined). Replaced the projection to fetch `encrypted_items` and decrypt via security.decrypt_json before returning (same approach as prescriptions.py::_decrypt). Doctor DMP tab now renders the full ordonnance list with drug names.",
+    "DEFENSIVE SUGGESTION (PatientHistory.jsx line 39): consider `(p.items || []).map(...)` to be resilient to future schema changes. Non-blocking.",
+    "PatientHistory section renders without `created_at` guard for prescriptions. If created_at is missing, formatDateFr may return 'Invalid Date'. Not seen in practice; low risk.",
+    "patients.py line 90: when a secretary passes a doctor_id that IS in her doctor_ids but the doctor record does not exist (edge case) the endpoint returns 404 'Cabinet introuvable'. Good.",
+    "seed.py line 83: `doctor_ids: {$exists: False}` filter means re-seeding will NOT update an existing secretary whose doctor_ids has already been set to a different value. Intentional idempotency, but documented here for future ops."
+  ],
+  "action_items": [],
+  "updated_files": [
+    "/app/backend/routers/patients.py",
+    "/app/backend/tests/run_r5/backend_test.py"
+  ],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "100% (6/6)"},
+  "test_credentials": "Used seeded accounts dr.diallo@keneya.gn, secretariat@keneya.gn, patient@keneya.gn (Passer123!).",
+  "seed_data_creation": "Booked 1 TEST cross-cabinet appointment for patient Aboubacar Sylla with a non-Diallo doctor (test_no_cross_cabinet_leakage). Reason='TEST_cross_cabinet'. Appointment persists in dev DB; verified it does NOT leak into Dr. Diallo's or secretary's history.",
+  "checked_and_working": [
+    "Patient role -> 403 on history endpoint.",
+    "Doctor -> history returns appointments(<=5), invoices(<=5), prescriptions(<=5). doctor_id query param is ignored (passing another doctor id still returns own cabinet).",
+    "Secretary -> 400 when doctor_id missing; 403 when doctor_id not in her doctor_ids ('Ce médecin n'appartient pas à votre cabinet'); 200 with prescriptions=null when doctor_id matches her cabinet (Dr. Diallo).",
+    "No cross-cabinet leakage: booked appt with another doctor as the patient, verified it does not appear in Dr. Diallo's or secretary's history.",
+    "Doctor prescriptions scoped to own doctor_name (Dr. Diallo).",
+    "UI Doctor: DMP tab -> FindPatient -> patient-history visible with history-appointments / history-invoices / history-prescriptions (drug names decrypted).",
+    "UI Secretary: Caisse tab -> FindPatient -> patient-history visible with history-appointments + history-invoices + NO history-prescriptions (medical secrecy respected).",
+    "Secretary Caisse doctor dropdown lists only her cabinet doctor (Dr. Mariama Diallo)."
+  ],
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Patient history endpoint lives at GET /api/patients/{patient_id}/history. For doctor role, doctor_id query is ignored and own cabinet is used; for secretary role, doctor_id is required and must be in user.doctor_ids. Prescriptions field is AES-GCM encrypted under `encrypted_items`; always decrypt via security.decrypt_json when returning in list endpoints. Doctor tabs are tab-doctor-dmp / tab-prescribe / tab-agenda / tab-doctor-stats. PatientHistory testids: patient-history, history-appointments, history-invoices, history-prescriptions."
+}

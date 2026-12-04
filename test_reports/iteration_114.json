@@ -1,0 +1,39 @@
+{
+  "summary": "Targeted frontend retest of the iteration_113 fixes on the preview, logged in as the demo doctor. 5 of 6 points pass. (1) Encaisser et terminer, started from the patient file (Fatoumata Sylla, cash 50 000 received for 30 000): POST /billing/cash 200, then /consultations/finish 200. The screen leaves the consultation and returns to the patient file, with no empty 'Réglé' consultation. (2) started_at is set in the database (2026-11-19T03:44:46) and the server draft is deleted. (3) Partial payment (Ibrahima Keita, 10 000 received): the Caisse shows 'Reçu 10 000 GNF / Partiel'. (5) DrugSearch has no green left. (6) Allergy regression: the amoxicillin alert still blocks. FAIL (4): the read-only 'Début' still shows the appointment time (8 h 30) and not started_at (8 h 32), because GET /api/consultations/{id} does not return started_at. Also, right after finishing, the patient file still shows a stale 'Consultation en cours' card until the page is reloaded.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/consultations/{cid}", "issue": "_summary() in routers/consultations.py (l.164-166) does not include 'started_at'. ConsultReadOnly then gets c.started_at=undefined and falls back to item.start_time. For the demo consultation 65d48725 (started_at 08:32 in the database), the screen shows Début 8 h 30. Fix: add 'started_at' to the key tuple in _summary."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ConsultReadOnly 'Début'", "issue": "Shows the appointment time and not the real start time, because the backend does not return started_at (see backend minor). The frontend code is correct.", "selector": "[data-testid=consult-readonly]", "priority": "MEDIUM"},
+      {"component": "PatientFile ResumeConsultCard after finish", "issue": "Right after Encaisser et terminer, the patient file still shows 'Consultation en cours avec Fatoumata Sylla ... arrêtée à Encaissement (8 sur 8)' with Reprendre/Abandonner. Cause: onBack() calls reloadDrafts() before flushSync() has sent /consultations/finish (network order: GET /consult-drafts, then POST /consultations/finish), so the server draft still exists. The card disappears after a page reload. Fix: call reloadDrafts() once the sync finishes (in the onSync 'synced' handler, or onFinished in DoctorDashboard), or remove the patient from the drafts list locally in finish().", "selector": "text=Consultation en cours avec", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Consultation > Motif / Diagnostic (ClinicalSections.jsx), out of scope of this retest", "issues": ["Green still present: details bg-[#FAFBF9], text-[#5A6E65] (icd-empty/icd-offline), icd-selected bg-[#E6F4EE] text-[#0A6E4F], hover:bg-[#F3F6F4]"]},
+      {"screen": "Statistiques period selector (DoctorDashboard.jsx)", "issues": ["bg-[#0A6E4F] / hover:border-[#0A6E4F] / text-[#5A6E65] green still present"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/iter114_db_state.py", "/app/backend/tests/iter114_cleanup.py"],
+  "action_items": [
+    "backend/routers/consultations.py _summary(): add 'started_at' so the read-only 'Début' shows the real start time.",
+    "After finish(), refresh or remove the stale 'Consultation en cours' card: reloadDrafts after /consultations/finish succeeds, not before.",
+    "Optional: remove the remaining greens in ClinicalSections.jsx and the DoctorDashboard stats period buttons."
+  ],
+  "critical_code_review_comments": [
+    "started_at is only set if a server draft was saved (PUT /consult-drafts). A very fast consultation, finished before any step change or the 10 s autosave, would still have started_at=null. Consider sending started_at (the time the screen opened) in the /consultations/finish payload as a fallback.",
+    "close(): payConsult with no matching open appointment in the frontend list sends appointment_id=null. A partial payment is then not attached to the appointment, while _close_appt still closes today's appointment. The Caisse would show 'À encaisser' and not 'Partiel'. Edge case: the appts list was out of date.",
+    "payConsult still generates a new random client_ref on each click: a retry after a lost response can charge twice. Use a stable client_ref per consultRef.",
+    "Angine model regression: amoxicillin (1-0-1, 7 days, box of 12) shows '2 boîtes (14 gélules)', which is mathematically correct for the demo template. The '2 boîtes (21 comprimés)' in the request does not match this template (the seed has 1-0-1 gélule, not 1-1-1 comprimé). Not a bug."
+  ],
+  "updated_files": ["/app/backend/tests/iter114_db_state.py", "/app/backend/tests/iter114_cleanup.py"],
+  "success_rate": {"backend": "skipped (frontend only)", "frontend": "83% (5/6 requested points pass; Début fails due to backend field missing)"},
+  "seed_data_creation": "None. Cleanup done (pymongo, by explicit ids): deleted non-demo consultations finished today 6d1b803c and 8a76a2e4 (Mamadou, iter113/main agent), ca74ae01 (Fatoumata, mine) and 0073eed5 (Ibrahima, mine). Also deleted: their prescriptions ORD-74CB000463 and ORD-035A2A6B8E with prescription_events (2) and rx_share_links (2), medical_reports (2 for Mamadou), invoices 51587bd7, 16ead8cb and 11fa1445 with their 3 receipts (cash journal decremented: -30000, -30000, -10000, count -3), clinical notes pulled from patient_records (4), 10 notifications created after 03:30 UTC for these patients, 1 record_history entry (allergy override for Aissatou), and Aissatou's consult draft. Appointments restored: Fatoumata ARRIVED/UNPAID, Ibrahima CONFIRMED/UNPAID (invoice_id, paid_gnf and completed_at removed), Mamadou status back to ARRIVED (completed_at removed). Mamadou's PAID status and invoice c2c56f8f (150 000, created 02:39 before any test consultation, origin unknown, no is_demo_data) were left untouched. No signature_png on the demo doctor (checked: absent). Possible remaining side effect: patient_records documents may have been created or updated (empty vitals) for Fatoumata and Ibrahima by save_record.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Demo patient ids: Aissatou 6afc652d5dcba12b580d19f4 (penicillin allergy, record shared, demo consult 65d48725 with started_at 08:32), Mamadou 6afc652e5dcba12b580d19f6, Fatoumata 6afc652e5dcba12b580d19f9 (record NOT shared, so the timeline and read-only view are not reachable), Ibrahima 6afc652e5dcba12b580d19fb, Kadiatou 6afc652e5dcba12b580d19fd. Open the patient file directly with /medecin?pid=<id>&pn=<name>, then click patient-file-consult and wait about 2.5 s. Use iter114_db_state.py to inspect the database and adapt iter114_cleanup.py (explicit ids) for cleanup. To retest Début: open timeline-open-65d48725-7b33-4f73-a8be-4f8da6c1c2f2 on Aissatou, expected 8 h 32.",
+  "rca of the issue": "Début: ConsultReadOnly reads c.started_at from GET /consultations/{id}, but _summary() never includes started_at, so the value is always undefined. Stale card: DoctorDashboard onBack runs reloadDrafts() synchronously inside finish() before flushSync() posts /consultations/finish, and the backend deletes the draft only after the finish succeeds."
+}

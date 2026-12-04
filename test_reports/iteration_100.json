@@ -1,0 +1,27 @@
+{
+  "summary": "Frontend-only test of the mobile polish and the signed-in public header (P1-P5), plus a retest of the 2 failures from iteration_99. Run with Playwright on the public URL using the quick-login demo accounts, at 360, 390 and 1440, and in installed-app mode (matchMedia display-mode standalone overridden). All checks pass. P1: the welcome toast shows at top=76px, below the 68px header, for patient, doctor and secretary at 360 and 1440; logo, bell and initials stay visible; the toast is removed after about 3.6s (3s + exit animation). P2: Help and Terms open inside the signed-in space for patient (tab=aide/conditions/confidentialite), doctor (v=aide/conditions) and secretary (tab=aide/conditions). They show the same header and the bottom-nav with the right tab active (Profil or Plus), no public header and no mini-footer. The legal tabs switch, and Retour goes back to the previous page (?tab=profile or ?v=plus / ?tab=plus). Content ends above the bottom-nav (667 vs 724). P3: all 4 quick-card titles are one line high (17.5px = line-height) at 360 and 390, with no summary overflow or ellipsis. 'Aucun rendez-vous à venir' shows in full on one line (scrollWidth == clientWidth, no ellipsis): iteration_99 bug fixed. P4: about 42px visible gap between the final-cta card and 'Des questions ?' (final-cta bottom == questions-bar top), final-search-submit is rgb(31,95,209), and the sticky CTA (top 707) does not cover the mini-footer text (ends at about 683). P5: on / and /conditions-utilisation at 1440, header-my-space shows 'AS Aboubacar · Mon espace', 'MD Dr Diallo · Mon espace' and 'SC Secrétariat · Mon espace'. The account menu has account-name, account-role (Patient/Médecin/Secrétariat), go-space (-> /patient, /medecin?v=today, /caisse), switch (-> /login, and /api/auth/me returns 401 afterwards) and logout (-> /, 401). header-doctor is visible for visitors and patients and hidden for doctor and secretary. At 360 the burger menu shows account-who, menu-go-space, account-switch and account-logout; menu-doctor appears only for patients and visitors. No horizontal overflow.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Landing final-cta at 360", "issues": ["'Besoin d'un médecin ?' leaves the '?' alone on its own line; use a non-breaking space before '?' (French typography)"]},
+      {"screen": "Header mobile menu (signed in) at 360", "issues": ["The divider below the nav links starts at about x=4 while the other dividers start at 16px; small misalignment"]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Optional: use a non-breaking space before '?' in 'Besoin d'un médecin ?' (and similar headings) to avoid an orphaned '?' on phones",
+    "Optional: align the mobile menu divider with the 16px gutter"
+  ],
+  "critical_code_review_comments": [
+    "InAppLegal back button: when history.length <= 1, it falls back to base.replace(...); this fallback was not exercised (deep link opened in a new tab). Worth a quick check.",
+    "The /annuaire and /medecin/:id pages use Shell (app header), not PublicHeader, so the 'Mon espace' account menu is not shown there. This matches the request, which limits PublicHeader to / and the legal pages."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "100%"},
+  "seed_data_creation": "None. Only demo quick-login sessions were used, all logged out at the end.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Quick-login testids are quick-login-patient, quick-login-médecin and quick-login-secrétariat (with accents). PublicHeader appears on / and on legal routes (/conditions-utilisation, /politique-confidentialite, ...), not on /conditions or /annuaire. Toaster uses offset 76 and mobileOffset top 76, duration 3000. Standalone emulation: add_init_script overriding matchMedia for 'display-mode: standalone'."
+}

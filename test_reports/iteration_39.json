@@ -1,0 +1,43 @@
+{
+  "summary": "Tested Prescription Phase 1 + secretary isolation (backend + frontend). Backend: 23/23 pytest pass (test_iter39_rx_phase1.py) + test_secretary_isolation.py 6/6. Secretary gets 403 on records GET/PUT/note, prescriptions/patient, POST prescriptions, drugs/catalog, drugs/transcribe; 200 on appointments/doctor + billing/journals. Drug catalog: template.csv public (header + 2 WHO rows), import admin-only (doctor/secretary 403), missing dci column 400, error lines reported (DCI manquante, dose_ref non numérique), dedup dci+brand+form+strength (updated count), ';' and ',' delimiters, DELETE admin-only; /api/prescriptions/drugs removed (404). Favorites GET/PUT (dedup/trim), templates CRUD doctor-owned (admin cannot delete, 404 after delete, empty items 422). Prescriptions: ISSUED v1 with valid_until/renewals/weight/alerts_ack; replaces_id -> v2 and old CANCELLED; revise cancelled/dispensed -> 409; cancel (secretary 403, double cancel 409); dispense admin-only PARTIAL/DISPENSED (bad status 422); verify returns status/valid/expired (expired valid_until -> expired true). Share SMS/WHATSAPP -> simulated, no token in response, sha256 token_hash stored; shared/{token} 200 valid (no patient_id/alerts_ack), 404 expired/unknown. Records: pregnant/due_date/breastfeeding/vitals.taille persisted; due_date cleared when pregnant=false; patient_birth_date returned. Whisper /api/drugs/transcribe returns 200 with text. Frontend (cookie-injected minted JWTs): Admin 'Médicaments' tab – template download, CSV upload, result with rejected line, count updated, interactions status. Doctor DMP – allergies/taille/poids/pregnant/due date/breastfeeding save and reload OK. Prescrire – patient summary (age/weight/allergies/Enceinte/Allaitement chips), typo search 'amoxiciline' finds amoxicilline, free entry marks 'Hors base', intakes->pictos, auto quantity 14 (1+1 x 7), meal buttons, non-substituable, alerts allergy/pregnancy/breastfeeding/duplicate shown; save blocked with toast until all 'J'ai pris connaissance' checked; rx-interactions-disabled banner; after save rx-last-created with A4/A5/SMS/WhatsApp; history with Renouveler (copies lines), Corriger (banner + v2, old shows Annulée), Annuler (window.confirm -> Annulée + toast); templates save/apply; favorites star -> shown with empty query under 'Vos favoris'. PDF A4 (1 page) and A5 downloaded without errors; contain clinic, doctor, specialty, ONMG, date, validity, patient age/weight, pictos, NON SUBSTITUABLE, 'délivrable une seule fois', QR ref. Public /o/:token at 360px shows pictos + PDF buttons (A5 downloads); expired token shows shared-rx-error. 360px: no horizontal overflow on Prescrire tab. Secretary /caisse: all 5 tabs load with no API errors and no clinical content. parseDictation verified in node: 'Un comprimé matin et soir pendant 5 jours après le repas' -> morning1/evening1/5 days/apres (also 3 fois par jour, semaines, pendant le repas). Not tested: real microphone dictation UI, offline (IndexedDB) search with network off, pediatric block in UI (no <15y patient in agenda; pediatricInfo logic verified in node: 50 mg/kg/j x 20 kg -> ref 1000 mg/j, prescrit 500, écart -50%).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/prescriptions (replaces_id)", "issue": "Revision does not check that body.patient_id equals the old prescription's patient_id — a doctor can 'correct' patient A's Rx into one for patient B, cancelling A's. Also status check + insert is not atomic (two concurrent corrections can both create v2)."},
+      {"endpoint": "POST /api/drugs/import mode=replace", "issue": "Catalog is deleted before rows are inserted and drug ids are regenerated (uuid on insert) -> doctors' favorites (keyed by drug id) and template drug_id references become orphaned after each 'replace'. Also if the file has 0 valid rows the catalog is emptied. Per-row update_one (sequential) will be slow for large WHO+brand files; use bulk_write. 'mode' is not validated (any value = append)."},
+      {"endpoint": "GET /api/records/{pid}, GET /api/prescriptions/patient/{pid}", "issue": "Any doctor (any clinic) can read any patient's DMP and all prescriptions — no treating-relationship check (pre-existing)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DrugSearch pick -> RxLine unit", "issue": "Picking a catalog drug whose form is 'gélule' leaves unit 'comprimé' (default) -> posology and PDF say '14 comprimé' for gélules. Set unit from drug form when it matches UNITS.", "selector": "rx-unit-0", "priority": "MEDIUM"},
+      {"component": "prescriptionPdf A5", "issue": "With only 2 lines (with pictograms) the A5 spills to a 2nd page containing only the 'délivrable une seule fois', signature box and QR; continuation page has no patient name/page number and the 'ANNULÉE' watermark is drawn only on the last page (meds page of a cancelled Rx is not watermarked).", "selector": "rx-pdf-a5-*", "priority": "MEDIUM"},
+      {"component": "PDF/posology text", "issue": "Quantity unit not pluralised ('14 comprimé').", "selector": "rx-quantity-*", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Prescrire 360px", "issues": ["Renouvellements select text truncated ('Aucun (délivrabl…')", "rx-patient-select trigger is 36px high (<44px touch target)"]},
+      {"screen": "Admin tabs", "issues": ["'Médicaments' tab uses the same Settings icon as 'Feature Flags'"]},
+      {"screen": "Rx cancel", "issues": ["Cancel confirmation uses native window.confirm instead of a shadcn AlertDialog (works)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter39_rx_phase1.py", "/app/backend/tests/test_secretary_isolation.py", "/app/backend/tests/_ui_iter39.py", "/app/test_reports/pytest/iter39.xml"],
+  "action_items": [
+    "Set line unit from catalog drug form on pick (gélule/sachet/suppositoire…)",
+    "Fix A5 PDF layout so a short Rx fits on one page (reduce picto height or bottom margin) and repeat watermark/patient header on every page",
+    "In create_prescription with replaces_id, require old.patient_id == body.patient_id and make the cancel atomic (update_one with status filter before insert)",
+    "Keep stable drug ids across 'replace' imports (upsert by key instead of delete_many) or migrate favorites; validate rows before deleting; use bulk_write"
+  ],
+  "critical_code_review_comments": [
+    "parseDictation: 'le soir au coucher' sets both evening and bedtime (double intake) — ambiguous phrase, doctor verifies before applying (acceptable but worth handling)",
+    "computeAlerts allergy matching is substring only: 'pénicillines' (plural/class) does not match 'Pénicilline V', and amoxicilline never matches a penicillin allergy (no class data) — expected without an interactions base, but plural normalisation would help",
+    "Shared public page of a CANCELLED Rx still offers PDF download (PDF watermarked ANNULÉE on last page only) — consider hiding downloads when cancelled",
+    "Whisper returns hallucinated text on non-speech audio ('Sous-titres réalisés para la communauté d'Amara.org') — UI requires 'Appliquer, je vérifie' so it's safe, parser finds nothing"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter39_rx_phase1.py", "/app/backend/tests/_ui_iter39.py"],
+  "success_rate": {"backend": "100%", "frontend": "92%"},
+  "seed_data_creation": "Temporary: TEST admin users (test_iter39_admin / test_iter39_ui_admin + admin_users ADMIN_STAFF), secretary mfa_enabled=True, TEST CSV rows (amoxicilline, TEST_Pénicilline V), DMP edits on patient@keneya.gn, 2 UI + several API prescriptions, templates, favorites, share links. All removed/restored: catalog 0, rx back to 9, templates/favorites/links 0, patient record restored from backup, secretary mfa unset, doctor mfa unchanged (was True).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run backend tests with -n0 (pytest.ini enables xdist; module fixtures would collide): cd /app/backend && python -m pytest tests/test_iter39_rx_phase1.py -n0 -v. For UI: python tests/_ui_iter39.py setup; tokens > /tmp/tok.txt (access+refresh JWT), inject as access_token/refresh_token cookies (secure, sameSite None) on the preview domain; teardown afterwards. Patient Aboubacar Sylla id 6ac4fd4ce5d11ff0620d33e2 is in dr.diallo's agenda. Cancel uses window.confirm (register a dialog handler with import asyncio)."
+}

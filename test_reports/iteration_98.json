@@ -1,0 +1,55 @@
+{
+  "summary": "Iteration 98 (frontend only): 'real app on phone' batch. Tested patient, doctor and secretary at 360/390/768/1440, plus installed-app mode (window.matchMedia override through add_init_script), and public pages logged out at 360/768/1440. Real data: patient_seed.py (1 upcoming appointment + 1 prescription) and a new tests/iter98_today_seed.py (appointments today for the real demo doctor id, so the secretary list could be checked). Everything was cleaned at the end. Most of the spec works. Main problem: tablet at 768px. The patient space uses the desktop layout there: a footer line (app-footline) shows, there is no bottom menu, and the header overflows (scrollWidth 803 > 768, 'Déconnexion' is cut off). This happens in installed-app mode too. Second problem: at 360 the secretary's 'Annoncer un retard' button wraps under 'Rendez-vous du jour'. Admin logo checked by code review only.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Layout (patient) at 768px tablet", "issue": "md breakpoint = 768, so the tablet gets the desktop header and no bottom-nav. The header nav overflows horizontally: document scrollWidth 803 at viewport 768, 'Trouver un médecin' wraps over 3 lines, 'Déconnexion' is clipped at the right edge. app-footline is visible at 768 (spec: no footer on tablet), even in standalone mode.", "selector": "[data-testid=app-header], [data-testid=app-footline], [data-testid=logout-btn]", "priority": "HIGH"},
+      {"component": "SecretaryToday 360px", "issue": "'Annoncer un retard' (sec-live-announce) wraps to its own line under 'Rendez-vous du jour' (title y=603-647, button y=655). It sits on the same line at 390 and 768. Cause: flex-wrap on the header row plus the button width. Use flex-nowrap with a smaller button, or a shorter label at <=360.", "selector": "[data-testid=sec-live-announce]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Patient home 360 without an appointment", "issues": ["The next-appt-none card is not on one line: 'Aucun rendez-vous à venir' wraps over 2 lines plus the subtitle (card is 108px tall). At 390 the title still wraps. Spec: one-line card."]},
+      {"screen": "Patient home doc strip", "issues": ["home-docmini 'Voir' / 'QR' links are 36px tall (< 44px touch target)."]},
+      {"screen": "Doctor Aujourd'hui on phone", "issues": ["h1 'Bonjour Dr Mariama Diallo' is 24px (spec: 21px titles on phone). Patient and secretary are 21px."]},
+      {"screen": "Patient sub-pages from Profile", "issues": ["tab=access ('Qui peut voir mon dossier') has no patient-back-profile link: 'access' is missing from FROM_PROFILE in PatientDashboard.jsx, while infos/securite/delete have it.", "Bottom nav: 'Profil' is not active on tab=infos / securite / access / delete (no tab is highlighted)."]},
+      {"screen": "Public pages opened while logged in (/aide, /conditions-utilisation, /annuaire) on phone", "issues": ["mini-footer shows and no bottom-nav tab is active when the doctor/secretary/patient opens Aide or Conditions from Profil/Plus. Acceptable as public pages, but it breaks the 'no footer in the connected space' feeling. In standalone mode there is no footer (correct)."]},
+      {"screen": "Standalone at >=1024px", "issues": ["public-footer (full) is still shown on public pages in installed-app mode on desktop (seen as the doctor on /annuaire 1440). Spec says installed app = no footer. PublicFooter only hides the mini line in standalone."]},
+      {"screen": "Public pages 360", "issues": ["mini-footer wraps over 2 lines at 360 ('Mentions légales' on line 2).", "Logged out, /annuaire and /medecin/{id} pages (Layout) show a bottom-nav with a single 'Annuaire' item, which looks odd next to the burger menu."]},
+      {"screen": "Toasts on phone", "issues": ["The Sonner toast at the top covers the header (logo, bell, initials) for several seconds after login or waitlist join."]}
+    ]
+  },
+  "verified_pass": [
+    "Patient 360/390: patient-home, hello 21px, body 14px, home-search -> /annuaire?q=Diallo%20Conakry, next-appt-none + next-appt-none-book -> /annuaire, home-quick-cards 2x2 (4 tiles), home-secure-note; with no appointment everything fits in the first screen (note bottom at 604-638 < nav 788); no public-footer/mini-footer/app-footline; no horizontal overflow.",
+    "With an appointment: next-appt-card with Agenda (downloads rdv-docsoins-2026-11-15.ics), Déplacer (disabled <48h with reason), Annuler (dialog, Garder keeps the card), next-appt-waitlist (join -> 'Me désinscrire', left again); home-doc-strip + home-doc-strip-all -> /patient?tab=documents; live card on day J ('Patients avant vous 2', estimate) seen at 1440.",
+    "documents-empty-state 'Pas encore de document' + Trouver un médecin; appointments-empty-state 'Pas encore de rendez-vous'; both hidden when data exists.",
+    "Profile: initials, name, email, rows infos/reminders(E-mail)/2fa(Désactivée)/access/help/legal/logout all 52px, delete-account red centered 44px, version; last element above bottom-nav. Each row opens the right page (tab=infos form; focus=rappels scrolls #rappels to y=345; tab=securite shows mfa-card; back -> tab=profile). Logout -> /login, /patient then redirects to /login.",
+    "Phone header in all 3 spaces: brand-logo -> own home, bell, header-avatar-mobile -> /patient?tab=profile | /medecin?v=plus | /caisse?tab=plus, logout-btn hidden.",
+    "Doctor 360/390: no footer; bottom-nav-plus -> /medecin?v=plus, Plus active; more-messages/stats/cabinet/plan/security('2FA désactivée')/help/legal/logout/version; each row opens its page with Plus still active (except /aide and /conditions, which are public pages); logout works. 768/1440: side nav, side-legal, no footer, side-nav-logo -> /medecin?v=today.",
+    "Secretary 360/390/768: secretary-today, 4 kpis 2x2, h1 21px; with 0 appointments no announce button; with appointments today, sec-live-announce, times '9 h 49'/'11 h 00' on one line (21px tall), sec-today-end 'Fin de la liste du jour' above the bottom-nav; Plus -> Messages, Journal de caisse, Sécurité, Aide, Conditions, Se déconnecter; secretary-side-logo -> /caisse.",
+    "Public pages logged out 360/768: mini-footer only (12px, exact text), public-footer hidden, header-burger -> header-mobile-menu with 9 menu-link-* (44px). 1440: full public-footer. Standalone: no footer at all on /, /annuaire, /a-propos, /supprimer-mon-compte (still reachable).",
+    "Logo when logged in: PublicHeader header-logo -> /patient on /, /a-propos, /aide; doctor on / -> /medecin?v=today. Standalone + logged in on / -> /patient, /caisse, /medecin?v=today; logged out stays on /.",
+    "Patient 1440: app-footline (Conditions, Confidentialité, Aide), brand-logo -> /patient."
+  ],
+  "test_report_links": ["/app/backend/tests/iter98_today_seed.py"],
+  "action_items": [
+    "Tablet 768: treat the patient space as mobile up to <1024 (bottom-nav + no app-footline + mobile header), or at least fix the header overflow at 768-1023 (scrollWidth 803) and hide app-footline below lg.",
+    "SecretaryToday: keep 'Annoncer un retard' on the same line as 'Rendez-vous du jour' at 360 (flex-nowrap / compact button).",
+    "Patient home: make the no-appointment card one line at 360/390 (shorter text or hide the subtitle on phone).",
+    "Doctor today h1 on phone: 21px.",
+    "Add 'access' to FROM_PROFILE; mark the Profil tab active on infos/securite/access/delete.",
+    "Raise home-docmini Voir/QR to >=44px touch targets.",
+    "Optional: hide the full PublicFooter in standalone at >=1024; mini-footer on one line at 360."
+  ],
+  "critical_code_review_comments": [
+    "Layout.jsx: the footer decision uses APP_PATHS + isStaff, with no isStandalone check. app-footline uses 'hidden md:block', so it shows from 768, which is a tablet.",
+    "SecretaryToday CabinetLive control = some(status in PENDING/CONFIRMED/ARRIVED), not based on time. Old CONFIRMED no-shows earlier in the day keep the announce button visible ('non passés' in the spec).",
+    "PublicFooter: isStandalone() is read once at render; fine for PWA.",
+    "AdminSideNav: admin-side-logo and admin-mobile-logo -> /admin (code review only, no admin session created)."
+  ],
+  "updated_files": ["/app/backend/tests/iter98_today_seed.py (new: copy of iter97_live_seed.py using the real demo doctor id; iter97_live_seed.py has a stale hard-coded DOC id 1ddd8cec..., the current doctor id is 174e06a7...)"],
+  "success_rate": {"backend": "N/A (frontend only)", "frontend": "~85% of the spec points pass; tablet 768 patient layout fails"},
+  "seed_data_creation": "patient_seed.py seed/clean (2 appointments, 1 consultation, 1 prescription, notifications and email_log removed). iter98_today_seed.py setup/clean (2 TEST_ patients, 6 slots, 4 appointments, all removed). 1 waitlist entry created by the UI (join/leave), deleted by id-scoped filter (patient_id + created_at >= seed start). Final: 0 demo patient appointments, 0 waitlist, doctor is_demo True restored, 0 iter97-flagged docs.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use quick-login-patient / quick-login-médecin / quick-login-secrétariat on /login. Standalone emulation: page.context.add_init_script overriding window.matchMedia for '(display-mode: standalone)'. Appointments today for the secretary view: `cd /app/backend && python tests/iter98_today_seed.py setup|clean`. fixed elements (bottom-nav) have offsetParent null, so use getClientRects for visibility checks."
+}

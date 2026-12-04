@@ -1,0 +1,21 @@
+{
+  "summary": "Retest of iteration_34 fixes: ALL 5 FIXES VERIFIED. Backend: new test_iter35_sub_fixes.py 7/7 pass + iter34 regression 20/20 pass. Fix1: doctor w/o MFA on /medecin -> only MfaSetupModal rendered (0 dashboard elements in DOM), zero 402/403 API responses before activation, no dev error overlay; after valid TOTP the modal unmounts and dashboard mounts fresh with 'Rendez-vous passés (28)' and 'Nouveau RDV' enabled, no reload. Fix2: sequential double confirm and 6 concurrent confirms on the same ref extend expiry once (+30.0 days exactly). Fix3: SUBSCRIPTION_SIMULATION=\"true\" in backend/.env; renew returns simulated=true and confirm works; a PENDING non-SIMULATED (DJOMY) payment -> 409. Fix4: secretary /subscriptions/me returns ACTIVE when any clinic doctor is active (even if another clinic doctor's sub is EXPIRED), inactive + 402 when all expired, consistent with access check. Fix5: /forfaits trial shows 'Essai gratuit' once. Regression: patient /patient loads without MFA modal, /api/appointments/mine 200; ADMIN_STAFF with MFA -> /api/admin/settings 200 (never 402).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "/forfaits trial banner", "issues": ["Freshly created 7-day trial shows '(6 jours restants)' because days_left uses floor(seconds/86400); cosmetic, consider ceil."]}]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter35_sub_fixes.py", "/app/backend/tests/test_iter34_mfa_subscription.py", "/app/test_reports/pytest/pytest_iter35.xml"],
+  "action_items": ["Optional: use ceil for days_left so a new 7-day trial displays 7 days"],
+  "critical_code_review_comments": [
+    "Ensure SUBSCRIPTION_SIMULATION is absent/false in production and DJOMY_* keys set, otherwise renew returns 503 (correct fail-closed) or free self-activation if flag left true.",
+    "Secretary /me computes ensure_subscription for every clinic doctor (auto-creates trial docs for all) — acceptable but creates subscriptions as a side effect of a GET."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter35_sub_fixes.py"],
+  "success_rate": {"backend": "100% (27/27)", "frontend": "100%"},
+  "seed_data_creation": "None persisted. Cleanup: MFA fields unset on dr.diallo + secretariat, all subscriptions/subscription_payments/mfa_challenges deleted (0 existed before), TEST_iter35 users/doctors removed. Owner souleymaned441@gmail.com untouched (no mfa_enabled).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run backend tests with -n0: pytest backend/tests/test_iter35_sub_fixes.py -n0 (and iter34). Mint JWTs with python backend/tests/_mint_iter34.py <emails>; inject as httpOnly 'access_token' cookie on the preview domain; compute TOTP in-script with stdlib hmac from [data-testid=mfa-secret]."
+}

@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 16: tested admin v1 approve-doctor flow + Mon-Sun week agenda for doctor & secretary. 19/19 backend tests pass (test_iter16.py). UI flows all green: admin tab-admin-applications shows pending doctor with ONMG + justificatif link, 'Valider & Activer le profil' approves + toast + row disappears; reject requires motif; doctor /medecin tab-week renders 7-day grid (Lun→Dim) with free/booked/past states + Sunday 'Fermé'; prev/today/next navigation works and week-range updates; clicking free slot opens staff-booking-dialog with preselect (submit shows 'Confirmer — mer. 07 oct. 2026 à 13:00'); clicking a booked slot WITH matching appointment opens week-appt-dialog with Déplacer/Annuler; secretary /caisse tab-secretary-week shows cabinet doctor's agenda identically.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "WeekAgenda", "issue": "3 orphan 'booked' slots exist in seed data (slot.is_booked=true but no matching appointment record) — clicking them does nothing (click() short-circuits on !it.appointment). Visually indistinguishable from real bookings. Recommend either (a) treating orphan booked slots as free in GET /schedules/{id}/week, or (b) a backfill/cleanup script in seed.py, or (c) ensure booking/cancel flows keep slot.is_booked in sync with appointments. Observed slot ids: 334b903b..., b12d103b..., 26e848dc... all on 2026-10-07.", "selector": "[data-testid^='week-slot-'][data-state='booked']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "WeekAgenda appointment dialog", "issues": ["Dialog content partially translucent/overlaps the week grid behind it (contrast/opacity issue — background slot buttons visible through dialog). Not blocking but harms readability."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter16.py",
+    "/app/test_reports/pytest/iter16.xml"
+  ],
+  "action_items": [
+    "(LOW) Reconcile orphan 'booked' slots: option A — in schedules.week() mark state='free' when is_booked=True but no appointment; option B — backfill script to flip is_booked=false for such slots.",
+    "(LOW) Improve WeekAgenda appointment dialog background opacity so it is not see-through."
+  ],
+  "critical_code_review_comments": [
+    "admin.py approve_doctor correctly routes to _decide(approve=True) which runs regenerate() so slots exist immediately — verified test_approved_has_slots passes.",
+    "doctor-applications filters {is_verified_by_admin: False, status != REJECTED} — correct behavior: approved disappears, rejected disappears, new pending appears.",
+    "pro/register sets is_verified_by_admin=false and status='PENDING' — verified pending doctor NOT in /api/doctors nor /api/doctors/{id} (404).",
+    "schedules.week() returns Monday-based 7-day array with proper closed_reason + items[].state=free|booked|past, matches UI expectations.",
+    "WeekAgenda.click() ignores booked slots without matching appointment — defensible but hides orphan state (see UI bug)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter16.py"
+  ],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "100% (admin approve, doctor week, secretary week all verified end-to-end)"},
+  "test_credentials": "Used souleymaned441@gmail.com/Keneya2026!, dr.diallo@keneya.gn/Passer123!, secretariat@keneya.gn/Passer123!, patient@keneya.gn/Passer123! from /app/memory/test_credentials.md.",
+  "seed_data_creation": "Created and deleted multiple TEST_ pending doctors via /api/pro/register (TEST_First TEST_Last_*, TEST_Rej*, TEST_UI TEST_UILast). test_cleanup_TEST_data test wipes TEST_ doctors + their slots/clinics/files/users and TEST_ appointments. All cleaned after run.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "iter_16 all green. Both features (POST /api/v1/admin/doctors/{id}/approve and GET /api/schedules/{id}/week + WeekAgenda UI) fully working. Only minor non-blocking issues: (1) orphan booked slots in current data cause silent clicks on red tiles that have no appointment, (2) week-appt-dialog background opacity. Backend regression suite in /app/backend/tests/test_iter16.py should remain green across future iterations.",
+  "rca of the issue": "Not applicable — no blocking bugs. Orphan booked-slot observation RCA: historical bookings left slot.is_booked=true after their appointment was deleted/cancelled without flipping the slot back; could be a leftover from previous test iterations' test data (TEST_Patient Aboubacar Sylla seeded with 5 appts matched, 3 extra booked flags unmatched). Mitigation suggested in action items."
+}

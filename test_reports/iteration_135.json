@@ -1,0 +1,42 @@
+{
+  "summary": "Audit of Lot C plus retouches 1-5 on 2 Dec 2026, preview database, DEMO-ATLA. Logins used cookie tokens from gen_atla_tokens.py. I checked the secretariat (toure, /caisse), director (kane, /clinique), doctor (barry, /medecin), nurse (bah) and administratrice (sylla, duration scan only) at 1272, 768 and 390 px. No page scrolls sideways at any width. Pytest: 8 of 8 pass. 9 of the 10 requested items work. 1 real defect: at 390 px the « Plus » menu of the Compte rendu bar opens off the right edge of the screen (menu x 314-574 on a 390 px screen), so Enregistrer, Signer and the other actions are cut off. Per role: SECRETARIAT: Démo Minuit is first with « Hier » and « À clôturer ». Démo Départ has the « Départ » button (sec-clinic-depart). Démo Retard has no « À clôturer ». Kpi shows « Attente moyenne : 5 h 43 ». Waits show « 10 h 08 / 1 h 17 d'attente ». DIRECTOR: Démo Retard is marked Retard with « depuis 9 h 22 · 1 h 18 ». Démo Minuit shows « depuis 23 h 35 · 11 h 05 ». DOCTOR: Votre journée > Tous shows all 3 demo visits, Minuit first with « Hier ». NURSE: room-tr-when and msg-when show « 29 nov. · 21 h 32 » and « 30 nov. · 14 h 27 ». No « Aujourd'hui » entry exists in the data, so that branch was checked in code only. Table — C1 Options: SEEN. Search filters (« Ponct » gives 1 row, no match gives lists-empty). Groups collapse (2 rows to 0, aria-expanded=false) and reopen. Retirer opens a dialog. Cancel keeps the item; OK changes the button to Remettre; Remettre restores it. C2 Bell: SEEN. Opening the bell and reloading keeps the count at 26. « Tout marquer comme lu » sets it to 0, and it stays 0 after reload. C3 clean script: CODE REVIEW plus --dry run only. Only my TEST_ visit matched; I did not run the real cleanup. C4 seed: data SEEN in every role; I did not re-run the script. R1 durations: SEEN. No « N min » with N≥60 appears on the secretariat, director (tableau/coordination/patients/messages), nurse, administratrice or clinic doctor pages. R2 journal: SEEN. Each line has the sentence on the left and the time on the right on the same line at 1272 and 390. Switching dir-right-lists in the Équipe screen wrote « Dr Kane a retiré « Gérer les listes » à Mme Sylla » and then « … a activé … pour Mme Sylla ». The « Droits » endpoint (/clinic/team/delegation, TeamView) wrote the same sentence; I tested it through the API only, not its UI. No ×n line was visible, because the data has no identical consecutive lines. R3 Compte rendu: SEEN at 1272. Exactly 4 visible buttons (consult-prev-btn, report-more-btn, consult-wait, consult-finish), none cut off, scrollWidth equals clientWidth (984). The menu holds report-save, report-redo, report-sign and consult-save. Signer from the menu opens the confirmation dialog; I cancelled it and the report stayed « Brouillon, à signer ». I did not sign. When no report exists, the bar still shows the 4 buttons, which fixes the iteration 134 defect. At 768 and 390 the bar wraps onto 2 lines without overflow, but at 390 the menu itself is off-screen (the defect above). Retour au dossier: SEEN. consult-gone-back on a direct link goes to /medecin?v=patients. consult-readonly-back on visit 54ce0600 opens Test Test1's file, both at 1272 and 390. R4 nurse dates: SEEN.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "backend/scripts/clean_test_visits.py", "issue": "The docstring says DS-0046 and DS-0051 are « jamais touchés », but the query does not exclude them by ds_code. A TEST_ visit on DS-0051 or DS-0046 is deleted (patients stay). The docstring of remove_visit says « document signé », but the code also archives visits with an unsigned DRAFT medical_report."},
+      {"endpoint": "backend/scripts/seed_demo_day.py", "issue": "The doctor is chosen with find_one and no sort, so it may be soumah instead of barry. Démo Retard is in status 'prepare' (Prêt pour le médecin), not 'en_consultation' (chez le médecin). If the script runs before 01:15 UTC, t2 falls on yesterday while date is today."},
+      {"endpoint": "GET /api/clinic/direction/team/journal", "issue": "Old rows (before 02/12) still read « Dr Kane a modifié les droits de l'administratrice (Suivre les parcours) ». That is a second format and does not say activé or retiré. jText keeps this fallback."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "MoreActions (Compte rendu « Plus » menu)", "issue": "At 390 px the menu is anchored left-0 under the Plus button, which sits near the right edge. The menu spans x=314-574 on a 390 px screen, so Enregistrer, Signer and the other actions are mostly off-screen and unusable on mobile. At 768 px it fits (483-743). Fix: anchor it right-0 on small screens, or clamp it to the screen.", "selector": "[data-testid=report-more-menu]", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Compte rendu menu", "issues": ["« Enregistrer la version » and « Enregistrer » sit side by side and are easy to confuse", "The class [&_button]:justify-start has no effect; labels are centred"]},
+      {"screen": "Cloche (notif-panel)", "issues": ["Dates show as raw toLocaleString « 02/12/2026 09:24:58 », not the app format « Aujourd'hui · 9 h 24 »"]},
+      {"screen": "Directeur Tableau de bord", "issues": ["« Terminés aujourd'hui 0 » while Démo Départ finished today (not departed yet); check that the counter means what it says"]},
+      {"screen": "Cabinet TodayView (non-clinic doctor)", "issues": ["avgWait still returns « N min » with no hour conversion, and the late badge shows « En retard, N min ». These were not visible on the clinic screens tested, but « partout » may include them"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_it135_lotc.py", "/app/test_reports/pytest/pytest_it135.xml"],
+  "action_items": [
+    "Fix MoreActions so the menu opens on-screen at 390 px (right-0 / clamp), then re-check that report-sign and consult-save are reachable on mobile",
+    "Optional: exclude ds_code DS-0046 and DS-0051 in clean_test_visits.py, or correct its docstring; align the remove_visit docstring (draft vs signed)",
+    "Optional: make the seed doctor choice deterministic (barry); decide whether Démo Retard should be en_consultation",
+    "Optional: show old « a modifié les droits » journal lines in the same activé/retiré format, or accept them as history",
+    "Optional: format notif-panel dates with dayHm"
+  ],
+  "critical_code_review_comments": [
+    "MoreActions.jsx: the absolute left-0 bottom-full anchor has no viewport guard",
+    "clean_test_visits.py matches only motif or patient_name ^TEST_, with no clinic scope; that is acceptable for preview",
+    "set_delegation exists twice with the same audit text (clinic_team.py /team/delegation and clinic_direction.py /delegation). DRY: extract a helper"
+  ],
+  "updated_files": ["/app/backend/tests/test_it135_lotc.py"],
+  "success_rate": {"backend": "100% (8/8 pytest)", "frontend": "90% (9/10 requested items; 1 HIGH mobile defect)"},
+  "seed_data_creation": "I created 1 TEST_ walk-in visit, 55642320-0b79-446d-8017-396b674cbcdf (DS-0051, motif « TEST_ barre compte rendu », started by barry), and 1 DRAFT medical_report, 6a711615 (via « Rédiger moi-même »), to test Signer. The draft was never signed. Both are my own records and I deleted them by id: the draft report first, then the visit via remove_visit (status 'deleted'; clinic_consults row gone). Delegation was toggled 3 times and is back to team/lists/journeys = true. The list item « Ponction lombaire (LCR) » was retired then restored (active=true). Every notification of barry.medecin is now marked read; the bell test required this. DEMO-ATLA visits 901, 902 and 903 were not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Tokens: python3 /app/tests/gen_atla_tokens.py. Helpers in /tmp: it135_lib.py (ctx_for cookie login, hscroll, texts), it135_roles.py sec|dir|doc|nur widths, it135_doc.py [--bell], it135_nur.py, it135_dirteam.py W [--toggle], it135_droits_api.py, it135_lists.py W [--full], it135_walkin.py (TEST_ walk-in on DS-0051; DS-0046 already has today's visit 8fe0a301), it135_cr.py bar|draft widths, it135_back.py, it135_cleanup.py [--delete]. Run with PLAYWRIGHT_BROWSERS_PATH=/pw-browsers and wait_until=domcontentloaded. Side nav is nurse-nav-<page>; on mobile, click nurse-menu-open first. Report menu at 390 px: compare the rect of [data-testid=report-more-menu] with innerWidth."
+}

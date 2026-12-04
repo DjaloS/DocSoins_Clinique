@@ -1,0 +1,37 @@
+{
+  "summary": "Part B retest (consultation versions) after iteration_64 fixes, on backend and frontend. Used an isolated TEST seed (iter57_ui_seed, tag 6b2483) with the JWT cookie bypass. dr.diallo and Turnstile were not touched. BACKEND: new tests/test_iter65_partB_fixes.py passes 5/5 and the iteration_64 regression (test_iter64_partB_versions.py) passes 11/11. (1) A revise with changed vitals adds no vitals_history point; the current vitals update to 71. (2) Concurrency: a 4-thread barrier race gave one 409 'Cette consultation vient d'être modifiée'. Over all runs there were no duplicate vN, versions stayed contiguous, and there was never a double adjustment (invoice total always equals the final amount). (3) The patient's DMP note has consultation_id and the latest version, and the patient can GET versions. (4) An unpaid revise gives adjustment=null. FRONTEND at 1440 and 360: (a) After 'Version v2 enregistrée — caisse ajustée (complément 20000 GNF)', the banner is gone and motif, note and diagnosis are empty. The consultation count is unchanged (no duplicate). Going to step 7 during edit and again after the revise created NO report (DB still had only 1 report). (b) 'Consultations précédentes' refreshes right away with the badge 'Modifiée le 06/11 à 21:58 (v2)' and 'Motif : TEST_UI motif v2'. (c) The history dialog shows 'Encaissement : 100 000 GNF · complément 20 000 GNF · remboursement 30 000 GNF' (positive, accented, formatGNF). (d) consult-edit-payment shows 'Déjà encaissé : 100 000 GNF'. An unpaid consultation in edit mode shows the normal CashierPanel. (e) ReviseDialog resets: no reason checked, empty text, confirm disabled, both on the next edit and after Escape then reopen. (f) Patient /patient > 'Mon dossier médical' shows patient-note-version badges and 'Historique des versions' links; the dialog opens read-only with 3 versions. (g) The 360px edit banner stacks: text, then the history link (302px), then Abandonner (302x40); no horizontal scroll. NEW ISSUE: in edit mode with nothing paid yet, the CashierPanel payment is NOT linked to the edited consultation's appointment. A payment made through the UI produced CASH invoice appointment_id=None and the appointment kept no payment_status. The amount was not prefilled either.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/consultations/{id}/revise", "issue": "The version guard only catches requests that read the same version. Two near-simultaneous revises often both succeed (vN, then vN+1); the second silently overwrites the first without the client knowing. Seen: [200,200] in the 2-thread run, [409,200,200,200] in the 4-thread run. No duplicate or double adjustment was seen, but the paid-sum read and the adjustment insert are not atomic. Suggestion: the client sends base_version (edit.version) and the server filters on it, so a stale tab gets a 409."},
+      {"endpoint": "POST /api/consultations/{id}/revise", "issue": "The version is reserved with $set before the rest of the work. If anything raises after that (share_rx, save_record), the consultation is left at vN+1 with no archive for vN+1."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ConsultationScreen step 8 (edit mode, unpaid)", "issue": "CashierPanel prefill uses appt?.id and appt?.fee_gnf, where appt is today's OPEN appointment. The edited consultation's appointment is COMPLETED, so appointmentId=null and the amount is empty. A payment made there is recorded without appointment_id: it does not mark the appointment PAID, does not show in the consultation payment snapshot, and later revise amount adjustments stay ignored (paid=0). It could also attach to ANOTHER open appointment of the same patient today. Fix: when edit is set, use appointmentId: edit.appointment_id and the fee of that appointment.", "selector": "[data-testid=cashier-amount-input]", "priority": "MEDIUM"},
+      {"component": "ConsultationScreen after revise", "issue": "After the revise the screen stays on step 8 and shows a fresh CashierPanel for a 'new consultation', unlinked to any appointment. A doctor could press 'Valider l'encaissement' thinking it belongs to the edited consultation. Suggest resetting to step 1 or going back to the dossier or accueil after a revise.", "selector": "[data-testid=consultation-screen]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Revise success toast", "issues": ["The toast still shows the raw number 'complément 20000 GNF' and 'remboursement 30000 GNF'. Use formatGNF there too, to match the history dialog ('20 000 GNF')."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter65_partB_fixes.py", "/app/backend/tests/test_iter64_partB_versions.py", "/app/test_reports/pytest/iter65.xml", "/app/test_reports/pytest/iter64_rerun.xml"],
+  "action_items": [
+    "Edit mode step 8 with nothing paid: pass appointmentId=edit.appointment_id (and that appointment's fee) to CashierPanel prefill, so the payment is linked to the edited consultation.",
+    "After a revise, reset the active step (e.g. to 1) or navigate away, so the doctor does not land on an unlinked cashier panel.",
+    "Revise toast: use formatGNF(Math.abs(adj.amount_gnf)).",
+    "Optional hardening: base_version in ReviseIn plus a filter on it, so stale tabs get a 409; reserve the version after the risky side effects, or roll it back on exception."
+  ],
+  "critical_code_review_comments": [
+    "consultations.revise: the reservation update_one sets version early, and line 255 sets it again (redundant but harmless).",
+    "ConsultationScreen: the `appt` lookup ignores edit.appointment_id; derive the payment context from edit when editing."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter65_partB_fixes.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "90% (all 9 requested items pass; 1 new medium bug in the unpaid edit payment linkage)"},
+  "seed_data_creation": "iter57_ui_seed setup (tag 6b2483). Created data was removed by seed ids: consultation_versions 25, receipts 5, invoices 15, journals 1, reports 1, rx events 4, share links 3, prescriptions 3, consultations 6, records 1, appointments 6, subs 1, record_access_log 3, notifications 15, doctors 1, users 2. A final scan over all collections found nothing left.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Setup: 'cd /app/backend && python tests/iter57_ui_seed.py setup && python tests/iter57_ui_seed.py token > /tmp/tok.txt', then 'python /tmp/mk64.py' (paid UI consultation, writes /tmp/ui64.json). Run pytest with 'export REACT_APP_BACKEND_URL=...' and '-n 0'. UI helper: g={}; exec(open('/tmp/ui62.py').read(), g); open edit with edit-consult-{aid} on /medecin; consult-step-link-N appears twice (use :visible). The patient DMP is under tab-dmp. /tmp/race65.py <cid> <amount> <n> runs a barrier race. Cleanup: python /tmp/clean65.py; python /tmp/clean61.py; python tests/iter57_ui_seed.py cleanup. Screenshots: /app/test_reports/partB2_*.jpeg."
+}

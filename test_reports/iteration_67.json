@@ -1,0 +1,42 @@
+{
+  "summary": "Iteration 67: retest of Part C (compte rendu) after the iteration 66 fixes, on the preview, backend and UI at 1440, 1366 and 360 px. BACKEND: 20/20 pass (new test_iter67 7/7, plus test_iter66 13/13). (1) POST /reports/draft with an existing consult_ref returns the same id and the DB keeps 1 document. This also holds for 5 concurrent POSTs, run 4 times. A POST without consult_ref still creates a new document. doctor2 is never given doctor1's report. (2) _prefill puts the signed prescription and the body.treatment text into 'Traitement'. 'Conduite à tenir' stays '[À compléter]', and the prescription appears in only one section. (3) A PUT persists Traitement, and a later draft POST returns the edited content. FRONTEND: (a) Step 7 first visit, 6 out of 6 runs: exactly 1 form, the create buttons are hidden, the motif is prefilled, and the DB has 6 reports with 6 different consult_refs and no duplicates. (b) Prescription signed AFTER the draft: on return to step 7, Traitement is auto-filled with the hint report-rx-auto-5. It was saved to the DB by PUT right away, and it is still there after going to another step and back (remount and refetch). (c) Prescription signed BEFORE step 7: Traitement is filled by the backend in its own format ('TEST67 Doliprane 1.0 matin, 1.0 soir pendant 5 j') and NO report-rx-auto hint is shown (see issues). (d) Regression: the help text report-help-1 is shown under Anamnèse. There are 7 Dicter buttons, and dictated text is appended at the end (Traitement: '... pendant 5 j TEST dicté vocal'); after saving and coming back, it is still there. In Part B edit mode, step 7 does not auto-create a report, step 8 shows the cashier with 100 000 prefilled, and Abandonner removes the banner. At 360 px there is no horizontal overflow. NEW BUG: after you click Abandonner on a consultation edit, the next new consultation for that patient is pre-filled with the edited consultation's motif, notes and weight, because the auto-saved local draft is reloaded.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/reports/draft", "issue": "Deduplication is a find_one followed by insert_one, with no unique index on (doctor_user_id, consult_ref); the only index on medical_reports is _id. 5 concurrent POSTs gave 1 document every time in testing, but two separate backend workers could still both insert. Suggest a partial unique index on consult_ref (where it is not null) plus a find_one_and_update with upsert."},
+      {"endpoint": "POST /api/reports/draft (_rx_line)", "issue": "Still writes floats and a different format: '1.0 matin, 1.0 soir pendant 5 j'. The frontend lineSummary gives 'X · comprimé · 1-0-1 · 5 jours · 10 comprimés'. So Traitement looks different depending on whether the prescription was signed before or after the draft."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ConsultationScreen edit mode → Abandonner", "issue": "Edit mode loads the old consultation into form and record.vitals, and useAutoDraft saves them to the patient's local draft. onEditDone(null) does not clear that draft. Steps to reproduce: click edit-consult-{aid}, then Abandonner, reload, open the patient. The new consultation shows motif 'TEST66 EDIT motif v1', notes 'TEST66 EDIT note' and 72 kg, and step 7 auto-creates a report from that old data. Risk: old clinical data is silently reused in a new consultation.", "selector": "[data-testid=consult-edit-cancel], [data-testid=consult-motif]", "priority": "HIGH"},
+      {"component": "ReportSection Draft rx hint", "issue": "When the prescription is signed before the first visit to step 7, the backend fills Traitement itself. withRx then does not apply, because the content is neither '[À compléter]' nor equal to treatment. Result: no 'Repris de l'ordonnance signée' hint (report-rx-auto-{i}), and the backend format is used. Fix: show the hint when the content came from the prescription (for example a backend flag), or let the frontend treatment replace the backend prescription text while doc.version==1 and it has not been edited.", "selector": "[data-testid^=report-rx-auto-]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Prescription text after a page reload (carried over from iteration 66)", "issue": "rxText is still not saved in the local draft, so treatment is empty after a reload. Only the backend rx_client_refs prefill fills Traitement.", "affected_selectors": ["[data-testid^=report-rx-auto-]"]}
+    ],
+    "design_issues": [
+      {"screen": "Step 7", "issues": ["The report-help text is still #8A94A3 on white, about 2.9:1 contrast; suggest #5B6B7A, as already used for report-rx-auto."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter67_partC_report.py", "/app/backend/tests/test_iter66_partC_report.py", "/app/test_reports/pytest/iter67.xml"],
+  "action_items": [
+    "Clear the local consultation draft (form, vitals, rxRefs) when edit mode is entered or abandoned (onEditDone(null)), or do not auto-save while editing, so that old consultation data never pre-fills a new consultation",
+    "Show report-rx-auto-{i} and use one format when the backend prefilled Traitement from rx_client_refs (align _rx_line with lineSummary: integers, 1-0-1, jours)",
+    "Optional: add a partial unique index on medical_reports.consult_ref (with doctor_user_id) to make the server-side deduplication race-proof",
+    "Optional: store rxText in the local draft; darken the report-help colour"
+  ],
+  "critical_code_review_comments": [
+    "reports.create_draft: the check-then-insert is not atomic (no unique index).",
+    "Draft effect: the auto PUT does not call onChange, so docs in the parent keep the old sections until the next refetch. This is harmless today, but the snapshot and validate rely on the server copy.",
+    "ConsultationScreen: the edit effect calls setForm with the edited consultation, and useAutoDraft saves it under the same patient key that a new consultation uses."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter67_partC_report.py (new)"],
+  "success_rate": {"backend": "100% (20/20)", "frontend": "about 85%: auto-create 6/6, single report, Traitement auto-fill plus PUT and persistence, help text, Dicter, hidden buttons and edit mode pass; hint missing when the prescription is signed before step 7; edit-abandon data leak"},
+  "seed_data_creation": "Throwaway data on TEST-doctor/TEST-Patient only: 2 appointments, 1 consultation, 2 prescriptions, 9 reports, plus pytest reports cleaned by id. All removed with 'python tests/iter66_ui_seed.py cleanup'. Checked: 4 TEST users and 2 TEST doctors still exist.",
+  "test_credentials": "Permanent TEST- accounts through JWT (tests/test_accounts.py). No password login (Turnstile).",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Setup: cd /app/backend && python tests/iter66_ui_seed.py setup. UI helpers: exec(open('/tmp/ui66.py').read()) gives login, open_patient, step, add_free and report_state. DB check: python /tmp/rep67.py <iso-since>, which prints reports per consult_ref with Traitement and Conduite. Edit-mode seed: python /tmp/mk66.py, then click edit-consult-{aid} on /medecin. Pytest: REACT_APP_BACKEND_URL=... python -m pytest tests/test_iter67_partC_report.py -n 0. Cleanup: python tests/iter66_ui_seed.py cleanup.",
+  "rca of the issue": "Edit-abandon leak: the ConsultationScreen edit effect (lines 99-108) calls s.setForm(...) and setRecord(vitals) with the old version. useAutoDraft saves {record, form, rxRefs} under (userId, patientId). The cancel button only calls onEditDone(null) and never calls clearDraft (it is called only after a successful revise, line 157). On the next mount, usePatientData loadDraft restores the old values into a new consultation. Fix: call clearDraft and reset form/rx on abandon, and skip the auto-draft while edit is set."
+}

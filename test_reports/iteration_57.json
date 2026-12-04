@@ -1,0 +1,45 @@
+{
+  "summary": "PART 1 (offline queue blocking bugs) tested backend + UI with a TEST doctor (mfa_enabled, ACTIVE, onmg) and a TEST walk-in patient managed by him. Backend pytest 7/7: 409 ONMG missing, 403 PENDING doctor on rx and consult finish (no consultation row created), client_ref idempotency for rx and consultations/finish, Dr Aminata GET /api/records/6ae4c9e7e6d186ade1ba5c54 -> 200 access_basis=managed (read only). UI: consult finish while offline -> indicator 'Pas de connexion, nouvel essai automatique' + 'En attente d'envoi'; back online -> 'Envoyé'/'Actions envoyées' and the consultation exists in DB with that client_ref. Rx queued offline with onmg='' -> 'Refusé (409)' + exact server message 'Ajoutez votre n° d'Ordre…' (never 'Le réseau ne répond pas'), action-fix ('Mon cabinet'), action-retry, action-discard, action-retry-all visible; after restoring onmg + reload, the action was retried automatically and the prescription was created (ISSUED). Consult finish with doctor status PENDING -> 'Refusé (403)' 'Compte en attente de validation par l'administrateur'; after restoring ACTIVE + reload, retried automatically and DONE. Supprimer opens discard-confirm; discard-cancel keeps it; discard-confirm-btn removes it (nothing sent). Panel closes with pending-actions-close; at 1440 the panel and pill do not cover the bottom bar. TWO UI BUGS: (1) at 360px the sync-indicator pill sits ON TOP of consult-finish-btn (elementFromPoint at the button center = sync-indicator); (2) RxLineSummary overflows its card at 360 and 1366: the delete button rx-remove-0 is pushed outside the card (off-screen at 360, under the preview at 1366). Name no longer breaks letter by letter (wraps word by word on 3 lines).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "cabinet.assert_active_doctor", "issue": "INACTIVE = ('PENDING','REJECTED') does not include 'SUSPENDED': a doctor with doctors.status=SUSPENDED but users.account_status ACTIVE can still issue prescriptions (tested -> 200). Admin suspension also sets account_status SUSPENDED, so this only matters if the two fields get out of sync. Note: Dr Aminata's 403 text 'Compte en attente de validation' only happens for PENDING/REJECTED, not for SUSPENDED (SUSPENDED gives 403 'Accès révoqué' or 401 after token_version+1)."},
+      {"endpoint": "POST /api/consultations/finish", "issue": "Inserts a PROCESSING row before doing the work. If save_record/push_note/notify crash, every retry with the same client_ref returns that PROCESSING stub with 200, so the queue shows 'Envoyé' while the note/record was never saved. Delete the stub on error, or redo the work when status != DONE."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "OfflineSync sync-indicator (mobile)", "issue": "At 360x780 the pill (fixed bottom-24 = 96px) overlaps consult-finish-btn (bar at bottom-16, about 69px high, so its top is about 133px from the bottom). Pill y=644-684 and finish button y=658-706. A tap on the center of 'Terminer la consultation' hits the pill. The panel itself does not overlap. Fix: on mobile when consult-action-bar is shown, use bottom-36 or more (for example bottom-[150px] md:bottom-24), or put the pill inside/above the bar.", "selector": "[data-testid=sync-indicator]", "priority": "HIGH"},
+      {"component": "RxLineSummary", "issue": "grid-cols-[auto_minmax(10rem,1fr)_auto] needs at least about 378px (padding 32 + badge 32 + 160 + buttons 130 + gaps 24). The card is only 294px wide at 360 and 316px at 1366 (narrow column next to the 340px preview). rx-remove-0 is at x=352-396 at 360 (outside a 360px viewport) and at x=956-1000 at 1366 (card ends at 953, the button is hidden under the preview). At 1440 the card is 390px wide and it fits. Fix: minmax(0,1fr) for the middle column, and on narrow widths put the buttons on their own row (col-span-full / flex-wrap) or show an icon-only Modifier.", "selector": "[data-testid=rx-item-0] [data-testid=rx-remove-0]", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Consultation bottom bar (desktop 1366/1440)", "issues": ["consult-action-bar is fixed inset-x-0, so its left text 'Brouillon chiffré sauvegardé…' is hidden under the 240px DoctorSideNav (only 'nvegardé automatiquement…' is visible). Offset with md:left-[240px] or lg:pl-[240px]."]},
+      {"screen": "Prescription RxLine editor at 1440/1366", "issues": ["The medicine search placeholder is cut off ('Rechercher un r') and the Forme select shows 'Com', because of the sm:grid-cols-[2fr_1fr_1fr] row inside the narrow column next to the preview."]},
+      {"screen": "Rx summary line", "issues": ["At 1366/1440 the name takes 3 lines and the posology 3-4 lines, because the text column is only 160-170px wide. It is readable (no letter-by-letter break), but the line is cramped next to the preview column."]},
+      {"screen": "discard-confirm (mobile)", "issues": ["The red 'Supprimer' button is shown first/above 'Garder'. Minor: you could put the safe action first on mobile."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter57_offline_refusals.py", "/app/backend/tests/iter57_ui_seed.py", "/app/test_reports/pytest/pytest_iter57.xml"],
+  "action_items": [
+    "Move the OfflineSync pill/panel above the consultation action bar on mobile (<md): it currently covers consult-finish-btn at 360px.",
+    "Fix the RxLineSummary grid so rx-edit/rx-remove stay inside the card at 360 and 1366 (minmax(0,1fr) plus a wrapping action row).",
+    "Offset consult-action-bar past the desktop sidebar (its left text is hidden).",
+    "Optional: show 401 separately ('Session expirée, reconnectez-vous') instead of 'Pas de connexion, nouvel essai automatique'. The frontend has no /auth/refresh call, so an expired or revoked token leaves queued actions stuck as 'network' forever while the user is online.",
+    "Optional: fixTarget for the ONMG refusal goes to /medecin?v=cabinet, while the api.js toast goes to /medecin?v=cabinet&s=profil. Use &s=profil in both."
+  ],
+  "critical_code_review_comments": [
+    "syncManager.isRetryable treats 401 as network loss. Without a token refresh flow the status pill keeps saying 'Pas de connexion' while the real cause is the session.",
+    "retryAll(true) at start also retries failed records with no status (older records). This is intended, but 400/422 refusals saved before this change will be retried once per start.",
+    "cabinet.INACTIVE has no 'SUSPENDED' (see backend minor).",
+    "consultations/finish PROCESSING stub plus duplicate key can hide a partial failure as a success (see backend minor).",
+    "Test-id prefix collision: action-retry-all matches [data-testid^=action-retry-]. Not a product bug."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter57_offline_refusals.py", "/app/backend/tests/iter57_ui_seed.py"],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "about 80% (all offline/refusal/retry/discard/close flows pass; 2 layout bugs at 360/1366)"},
+  "seed_data_creation": "TEST doctor test_ui57_doc_c60cf4@example.com + TEST walk-in patient (and test_bk57_* in pytest). All created data deleted afterwards (users, doctors, prescriptions, consultations, patient_records, subscriptions, notifications, record_access_log, admin_audit_logs). Dr Aminata and her patient were only read (one GET /records, which writes the normal access log entry). Her doctor status is still ACTIVE.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use `python /app/backend/tests/iter57_ui_seed.py setup|token|onmg <v>|status <v>|cleanup` (state in /tmp/iter57_ui.json). In browser_automation scripts, subprocess.run works, so you can flip onmg/status in the DB during one browser session (IndexedDB queue is per context, so do refusal + restore + reload in one script). Patient selection: /medecin?v=patients -> patient-search-input 'Kadiatou TESTUISOW' -> patient-search-result-{pid}. Desktop step links: consult-step-link-N; mobile: consult-step-toggle-N. Add an rx: rx-drug-search-0 -> rx-drug-free-0 -> rx-prises-1-0 -> first rx-duration-*-0 -> rx-line-done-0. Screenshots from the tool are saved under /root/.emergent/automation_output/<run>/ and must be copied to /app/test_reports.",
+  "rca of the issue": "Overlap at 360: OfflineSync wrapper is 'fixed right-4 bottom-24', and the consult bar is 'fixed bottom-16' (above the 64px mobile tab bar) and about 69px high, so the bar spans 64-133px from the bottom while the pill spans 96-136px. RxLineSummary overflow: the minmax(10rem,...) minimum plus the auto columns is larger than the card width in the narrow rx column (xl:grid-cols-[minmax(0,1fr)_340px] inside the step panel), and the grid overflows to the right."
+}

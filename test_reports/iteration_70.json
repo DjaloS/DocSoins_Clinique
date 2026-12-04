@@ -1,0 +1,48 @@
+{
+  "summary": "Tested the grouped corrections on the preview (no deploy) at 1440, 1366 and 360 px. BACKEND: 6/6 pass in the new test_iter70_grouped.py and 22/22 in the iter67/68/69 regression tests (-n 0). FRONTEND: almost every requested flow passes. (1) Doctor at 360px: the 4 KPI titles fit on one line (Rendez-vous, Salle d'attente, Encaissé, À signer; 20px high, 14px). The numbers are 26px. Patient sans rendez-vous and Nouveau rendez-vous are full width (328/360 px). There is no horizontal scroll. After the secretary sent a 'cabinet' message, bottom-nav-plus-count=1 and bottom-more-messages-count=1. Opening Messages clears the badge. (2) Report: PUT with modified titles keeps the 7 template titles in the response and after reload. The UI shows the titles as labels, not as editable fields. A DB scan found no damaged section titles in the 5 stored reports. (3) Secretary /caisse at 1440 and 1366: secretary-side-nav is shown with the badge 'Secrétariat · Cabinet Dr Test-Medecin Bah' and the items cashier/journal/week/schedule/history/messages/security. app-header is hidden, there is no tablist, the title is 'Caisse', and no forfait or formule text appears. With no appointment selected the panel shows cashier-need-appt. After selecting appt-to-pay-{id}, the patient name is read-only text, and paying 120 000 with 150 000 received shows a change of 30 000. Journal: only Espèces is listed (the only active method). Counting 115000 shows Écart -5 000 GNF. The close button is navy rgb(11,58,92), and closing gives CLOSED, the bordereau number, cash-gap-closed 'Espèces comptées 115 000 GNF · écart -5 000 GNF', and a history row. Secretary at 360px: the bottom nav is Caisse/Journal/Agenda/Plus, and Plus opens Messages/Horaires/Historique/Sécurité. (4) GET /forfaits redirects to /inscription-pro. (5) Consultation: consult-step-done-6 is absent while on step 6 and appears after moving to step 7. The 'Actions envoyées' pill (offline cash payment, then back online) hid about 2-3 s after it appeared. (6) Regressions: doctor messaging send works, and the Part B edit (edit-consult button, banner, v1 values, Abandonner) works.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/billing/cash (and push-ussd/_mark_invoice_paid via _record_in_journal)", "issue": "A payment made after the day's journal is CLOSED is still added to that closed journal. Reproduced: closed with counted 115000 and gap -5000, then an offline payment of 100000 synced. The journal became total_cash 220000, count 2, status CLOSED, while still holding counted_cash_gnf 115000 and cash_gap_gnf -5000. The closed bordereau and its gap are now wrong. Either block the payment (400 'caisse clôturée') or reopen the journal or record the payment on a new one."},
+      {"endpoint": "POST /api/billing/cash", "issue": "appointment_id is still optional on the server, so a payment with a manual name and no appointment is accepted through the API. The 'always attached to an appointment' rule is only enforced in the UI."},
+      {"endpoint": "PUT /api/reports/{id}", "issue": "Titles are frozen only for indexes that already exist. Extra sections sent beyond the stored count keep their typed titles, and sending fewer sections silently drops the stored ones. Consider rejecting a length mismatch."},
+      {"endpoint": "/tmp/fix_titles.py repair", "issue": "The repaired validated versions were written to versions[].enc_repaired, but nothing reads enc_repaired. Patient and verify views read versions[-1].enc, so a repaired signed version would still show the damaged titles. No such version exists in the current DB (scan clean), so this is informational only."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SecretarySideNav NotificationBell", "issue": "The bell icon was navy (rgb 11,58,92) on the navy side nav, so it was invisible. The doctor nav wraps the bell in text-white and the secretary nav did not. FIXED by the tester: text-white added to the wrapper; verified white at 1366.", "selector": "[data-testid='secretary-side-nav'] [data-testid='notif-bell']", "priority": "MEDIUM"},
+      {"component": "OfflineSync pill", "issue": "On the secretary's cashier tab at 1440x900, the 'Actions envoyées' pill (x 1259-1428, y 764-804) covers the right end of cashier-received-input for its 3 seconds. The pill does hide, but it does cover something, contrary to the requirement.", "selector": "[data-testid='sync-indicator']", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Offline cash payment synced", "issue": "After the queued payment is sent, SecretaryDashboard does not refresh. The appointment still shows 'À encaisser' and the payment is missing from 'Encaissements du jour' until reload, although the server has it as PAID.", "affected_selectors": ["[data-testid^='appt-to-pay-']", "[data-testid='today-invoices']"]},
+      {"flow": "402 plan expired", "issue": "api.js decides by URL, not by role. A doctor on a page outside /medecin (for example /securite or /dmp) gets the secretary toast 'Demandez au médecin de le renouveler'. Not exercised live; found by code review.", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "Secretary Journal and Historique", "issues": ["Doctor name not capitalised: the 'Bordereau de caisse — Dr TEST-Medecin Bah' heading uses doctor?.name, and the history 'Cabinet' column uses j.doctor_name. Both should use titleName like the rest of the page.", "The 'Export comptable mensuel' field uses the browser's native month picker (Input type=month) instead of the app's date component.", "The bordereau PDF still lists all 4 methods; the on-screen journal correctly shows only the active ones."]},
+      {"screen": "Consultation step tabs 1440", "issues": ["The 8th tab 'Encaissement' ends almost at the container's right edge (about 6 px padding)."]},
+      {"screen": "Secretary 360", "issues": ["The secretary-badge (Secrétariat · Cabinet Dr X) only appears on desktop; mobile has no equivalent. This may be acceptable."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter70_grouped.py", "/app/test_reports/pytest/pytest_iter70.xml"],
+  "action_items": [
+    "Block or handle payments made into a CLOSED daily journal so the closed bordereau and counted cash gap stay correct (billing._record_in_journal).",
+    "Optional: require appointment_id server-side in POST /api/billing/cash for secretary payments.",
+    "Refresh the SecretaryDashboard data when the offline queue finishes sending (listen to the sync event).",
+    "Move or shrink the sync pill so it does not cover the cashier inputs, or place it above the form area.",
+    "Use titleName on the doctor name in the bordereau heading and history table; replace the native month input.",
+    "Make the 402 branch in api.js role-based (doctor goes to /medecin?v=forfait from any page)."
+  ],
+  "critical_code_review_comments": [
+    "billing.py _record_in_journal never checks status: closed journals keep receiving $inc.",
+    "reports.py update: guard len(body.sections) == len(stored titles).",
+    "SecretaryDashboard.jsx is 399 lines with the 2 PDF generators inlined; extract them into lib for reuse and size.",
+    "SecretaryDashboard builds 'sm:grid-cols-${n}' dynamically, which Tailwind JIT cannot see. It works today only because those classes exist elsewhere; use a static map."
+  ],
+  "updated_files": ["/app/frontend/src/components/SecretarySideNav.jsx (text-white on the bell wrapper)", "/app/backend/tests/test_iter70_grouped.py"],
+  "success_rate": {"backend": "100% (28/28 incl. regressions)", "frontend": "about 93% (all requested checks pass; 1 bug fixed, 1 minor overlap, 1 refresh gap)"},
+  "seed_data_creation": "Temporary data only, all deleted by id: TEST_70 appointments, invoices and receipts, today's TEST-doctor cash journal (none existed before, so it was created then removed), the test66 appointment and consultation, 1 UI draft report, TEST_ messages and their notifications. No change to seeded or user data. TEST- accounts untouched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Tokens and seed: python /tmp/mk70.py (writes /tmp/iter70.json with doctor/secretary JWT plus a today TEST_70 appointment; 'clean' removes it and today's journal if it created it). Send a secretary message: python /tmp/send69.py cabinet|pair. Consultation UI helpers: python tests/iter66_ui_seed.py setup, then in browser_automation exec(open('/tmp/ui66.py').read(), globals()). Part B: python /tmp/mk66.py. Clean the other data: python /tmp/clean70.py (edit the t0 date). The bottom-nav Plus button testid is bottom-nav-plus. Screenshots are /app/test_reports/groupe_t_*.jpeg."
+}

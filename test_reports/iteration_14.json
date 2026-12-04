@@ -1,0 +1,61 @@
+{
+  "summary": "Tested doctor schedules (GET/PUT), slot regeneration (duration/closed days/closed dates), access control, email-only notifications, and reminder endpoint. 15/16 backend tests pass. Frontend ScheduleEditor loads with all data-testids for both doctor (tab-schedule) and secretary (tab-secretary-schedule). ONE CRITICAL BUG found blocking any seeded doctor from editing their own schedule.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "PUT /api/schedules/{doctor_id} (doctor role)",
+        "issue": "Dr. Diallo (seeded) is blocked with 403 'Compte en attente de validation par l'administrateur' when editing his OWN schedule. Root cause in /app/backend/cabinet.py `assert_active_doctor`: the Mongo projection {'_id':0,'status':1} returns an empty dict {} when the doctor record has no 'status' field. The check `if not d or d.get('status') in INACTIVE` treats `{}` as falsy → raises 403. Seeded doctors (and any legacy doctors without a status field) are therefore permanently locked out of PUT /api/schedules, POST /api/appointments/{id}/remind, and every other endpoint protected by assert_active_doctor. FIX: change to `if d is None or d.get('status') in INACTIVE`.",
+        "priority": "CRITICAL"
+      }
+    ],
+    "minor": [
+      {
+        "endpoint": "PUT /api/schedules (dict handling)",
+        "issue": "Minor: workaround — secretary of same cabinet can still edit, so day-to-day flow isn't completely broken, but doctor's own editor button saves fail with the same 403."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Doctor saves schedule from UI (tab-schedule -> schedule-save-btn)",
+        "issue": "Save will fail silently (same 403 as backend). Secretary save works. Caused by the backend assert_active_doctor bug above.",
+        "affected_selectors": ["[data-testid='schedule-save-btn']"]
+      }
+    ],
+    "design_issues": [
+      {
+        "screen": "ScheduleEditor",
+        "issues": [
+          "`closed-date-input` uses the browser-native date picker (mm/dd/yyyy) instead of the shadcn Calendar used elsewhere — inconsistent UX and confusing format for FR-GN users (should be dd/mm/yyyy)."
+        ]
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_schedules.py",
+    "/app/test_reports/pytest/iter14.xml"
+  ],
+  "action_items": [
+    "URGENT: Fix /app/backend/cabinet.py `assert_active_doctor` – replace `if not d` with `if d is None`. Alternatively, drop the projection and simply check `d.get('status')`. Backfill seeded doctors with status=ACTIVE in the seeder to make the data model consistent.",
+    "Consider replacing the native <input type='date'> in ScheduleEditor's closed-dates with the shadcn Calendar/Popover to match the rest of the app and ensure dd/mm/yyyy display."
+  ],
+  "critical_code_review_comments": [
+    "cabinet.py:assert_active_doctor – projection + empty-dict falsy pitfall (see above). This is the exact kind of bug that passes unit mocks but breaks on real seeded data.",
+    "routers/schedules.py:_fits only allows a slot start to fit INSIDE one contiguous range; appointments on an existing booked slot whose start_time no longer aligns with the new duration will show up as conflicts even if the start/end still lie in an open range. Acceptable per the spec, but worth documenting for staff.",
+    "routers/schedules.py:regenerate deletes future UNBOOKED slots and recreates them, but it does NOT touch already-booked slots whose end_time doesn't match the new duration — those slots keep the OLD duration. If a doctor later shortens the duration, booked slots will still overlap with newly-generated ones (busy check uses the stored end_time, so overlap is avoided, but surrounding free slots may appear with gaps). Low priority.",
+    "notifications.py:_wrap always appends the FRONTEND_URL/patient link even for staff-booked walk-ins who have no account — the email tells them 'Voir mes rendez-vous' with a link they can't use. Minor copy issue.",
+    "routers/admin.py:verify_doctor calls `regenerate(doctor_id, DEFAULT_SCHEDULE)` BEFORE writing the schedule to the doctor document, and only writes it when `schedule` doesn't already exist — correct, but note that `extend_all` cron filters `schedule: {$exists: true}`, so freshly approved doctors MUST have the schedule field written for the cron to extend them. The current implementation does this correctly."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_schedules.py"
+  ],
+  "success_rate": {"backend": "93.75% (15/16)", "frontend": "100% UI render (editor loads with all data-testids)"},
+  "test_credentials": "Using credentials from /app/memory/test_credentials.md: dr.diallo@keneya.gn / Passer123!, secretariat@keneya.gn / Passer123!, patient@keneya.gn / Passer123!, souleymaned441@gmail.com / Keneya2026!",
+  "seed_data_creation": "Created and then cancelled one TEST_ appointment (patient-booked) during test_patient_book_email_only_and_remind. Slot freed via staff-cancel.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Dr. Diallo schedule restored to default (duration 30, Mon-Sat 09:00-16:00, no closed dates) via secretary PUT at end of run. The assert_active_doctor bug means ALL seeded doctors are blocked from PUT /api/schedules and POST /api/appointments/{id}/remind until main agent either (a) fixes cabinet.py or (b) backfills status=ACTIVE on seeded doctor records. After the fix, re-run `pytest backend/tests/test_schedules.py::TestDoctorPutSelf -o addopts=''`.",
+  "rca of the issue": "RCA for the 403 on doctor PUT /api/schedules: In /app/backend/cabinet.py the query `await db.doctors.find_one({'user_id': str(user['_id'])}, {'_id':0, 'status':1})` returns `{}` (an empty dict) when the matched doctor document has no `status` field — which is the state of seeded doctors (/app/backend/seed.py never sets `status` on Dr. Diallo). The subsequent check `if not d or ...` evaluates `not {}` as True and raises HTTP 403. Reproduction: `curl` with doctor cookies → PUT /api/schedules/0c485e68-... → 403. Mitigation: (1) change the condition to `if d is None or d.get('status') in INACTIVE:` OR (2) remove the projection and let d default to the full doc OR (3) backfill status=ACTIVE on all seeded/legacy doctor documents."
+}

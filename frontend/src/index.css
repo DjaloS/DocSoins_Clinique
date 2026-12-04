@@ -1,0 +1,112 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Champs remplis automatiquement par le navigateur : fond blanc et même style que les autres champs. */
+input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus, input:-webkit-autofill:active,
+textarea:-webkit-autofill, select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #fff inset !important;
+  box-shadow: 0 0 0 1000px #fff inset !important;
+  -webkit-text-fill-color: #0B3A5C !important;
+  caret-color: #0B3A5C;
+  transition: background-color 9999s ease-out 0s;
+}
+input:autofill { background-color: #fff !important; }
+/* Téléphone : listes déroulantes à la taille d'un doigt (44 px minimum). */
+@media (max-width: 767px) {
+  select { min-height: 44px; }
+}
+
+
+
+body {
+  margin: 0;
+  font-family: 'Poppins', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: #F4F6F8;
+  color: #0B3A5C;
+}
+
+.font-heading {
+  font-family: 'Poppins', system-ui, sans-serif;
+}
+
+.font-mono-num {
+  font-family: "Poppins", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Palette DocSoins : bleu roi #1F5FD1 (boutons, liens ; texte blanc 5,8:1), bleu nuit #0B3A5C (texte, fonds sombres), jaune soleil #F2A516 (accent, texte bleu nuit), fonds #FFFFFF / #F4F6F8. Remplacement des anciennes couleurs : palette.css. */
+a { -webkit-tap-highlight-color: transparent; }
+[data-sonner-toaster] {
+  --success-bg: #EAF4F8; --success-border: #BCD9E6; --success-text: #155E75;
+  --info-bg: #EEF3FD; --info-border: #C9D7F2; --info-text: #0B3A5C;
+}
+body.clinic-space :focus-visible { outline: 3px solid #1F5FD1; outline-offset: 2px; border-radius: 10px; }
+body.clinic-space { overflow-x: hidden; }
+body.sec-space [data-sonner-toaster], body.clinic-space [data-sonner-toaster] { --error-bg: #EAF1FD; --error-border: #1F5FD1; --error-text: #0B3A5C; --warning-bg: #EAF1FD; --warning-border: #1F5FD1; --warning-text: #0B3A5C; }
+.appt-card { container-type: inline-size; }
+@container (min-width: 560px) { .appt-main { flex-direction: row; align-items: center; } .appt-badges { margin-left: auto; } }
+@media (min-width: 640px) { body.panel-open [data-sonner-toaster][data-x-position="right"] { right: 464px !important; } }
+
+
+@layer base {
+  :root {
+    --background: 210 25% 97%;
+    --foreground: 206 79% 20%;
+    --card: 0 0% 100%;
+    --card-foreground: 206 79% 20%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 206 79% 20%;
+    --primary: 220 74% 47%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 216 60% 94%;
+    --secondary-foreground: 206 79% 20%;
+    --muted: 210 20% 95%;
+    --muted-foreground: 210 14% 42%;
+    --accent: 38 89% 52%;
+    --accent-foreground: 206 79% 20%;
+    --destructive: 0 65% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 24% 89%;
+    --input: 214 24% 89%;
+    --ring: 220 74% 47%;
+    --radius: 0.75rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Guinea accent bar */
+.gn-flag-bar {
+  height: 4px;
+  background: linear-gradient(to right, #1F5FD1 0 33.33%, #F2A516 33.33% 66.66%, #0B3A5C 66.66% 100%);
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up {
+  animation: fadeUp 0.5s ease-out both;
+}
+
+@media (max-width: 767px) {
+  body { font-size: 14px; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+}

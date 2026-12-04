@@ -1,0 +1,31 @@
+{
+  "summary": "Frontend-only test of the final landing page at 1440px and 360px, plus /conditions-utilisation. Nearly every requested check passed. The only exceptions are three section titles that do not follow the 32px/26px rule. Section order: hero, trust-args, specialties, communes, how-it-works, payments, about, faq, doctors-band, two-cards, final-cta, questions-bar, public-footer. available-doctors is absent as expected, because /api/doctors returns 0 visible doctors. Hero: the photo loads (naturalWidth 1112) with a 28px radius. The h1 colours are #0B3A5C and #1F5FD1. The reminder card shows only the 'E-mail' chip, matching reminder_channels=[]. There is no 'Rendez-vous confirmé' and no 'urgence' text. hero-common-0/1/2 open /annuaire with specialty+district=Kaloum, Pédiatrie+Ratoma and q=dentiste+Dixinn. There are 10 spec tiles linking to the filtered /annuaire, in a 5-column grid on desktop and 2 columns at 360px. 7 commune pills link to /annuaire?district=, each with a yellow dot (rgb 242,165,22). The how-it-works tabs switch steps, and how-join appears only on the médecin tab; the section background is #F4F6F8. The Orange Money, MTN MoMo and PayCard logos load, and the 4 payment cards sit on one row at both 1440px and 360px. final-search submit is rgb(242,165,22) with #0B3A5C text, and submitting goes to /annuaire (cardio+kaloum becomes specialty=Cardiologie&district=Kaloum). The mobile sticky CTA stays hidden until the user scrolls past the hero. Footer: background rgb(11,58,92), column titles #7FA6F0, links #D6E2F5, 'Toutes les spécialités' white and bold, separator #23507A, Spécialités in two aligned sub-columns. footer-popular is hidden because popular-searches is empty. On mobile the columns start collapsed and open on tap. The same footer appears on /conditions-utilisation. No green computed colours on the landing page. scrollWidth equals the viewport (1440 and 360), with no overflowing elements. No page errors. The asset guard pytest passes (16 tests).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Landing section titles", "issues": [
+        "'Un médecin près de chez vous' (Communes) h2 is 24px on desktop and 20px on mobile (text-xl sm:text-2xl), not 32px/26px",
+        "'Moyens de paiement' (Payments) h2 is 24px on both desktop and mobile (text-2xl), not 32px/26px",
+        "'Gérez tout votre cabinet au même endroit' (DoctorsBand) h2 is 30px on desktop and 24px on mobile (text-2xl sm:text-3xl), not 32px/26px"
+      ]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_assets_guard.py"],
+  "action_items": [
+    "If the 32px/26px section-title rule applies to every section, set the Communes, Payments and DoctorsBand h2 to text-[26px] sm:text-[32px] (Discover.jsx line 43, Sections.jsx lines 80 and 136)",
+    "Minor: in PublicFooter, the mobile collapse (removeAttribute open) runs only on mount. A 'Recherches fréquentes' column that renders later, once popular searches arrive, will start expanded on mobile. Control open per column instead (for example open={!isMobile})"
+  ],
+  "critical_code_review_comments": [
+    "PublicFooter.jsx: the mobile collapse uses DOM mutation in a mount-only effect, which is fragile for columns that render later (footer-popular)",
+    "Sections.jsx imports Bell from lucide-react in a separate import statement; cosmetic only",
+    "The eyebrow, h2 and wrap constants are duplicated in Discover.jsx and Sections.jsx; h2 is exported from Discover but not reused"
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (asset guard 16/16 passed)", "frontend": "97% (all functional checks pass; 3 h2 sizes deviate)"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Preview state: /api/doctors returns 0 items, so available-doctors is hidden. popular-searches is empty, so footer-popular is hidden. reminder_channels=[], so only the E-mail chip shows. payment_methods_active has only CASH true. Never touch frontend/public/logos, the DocSoins logo files, hero-patiente-medecin.webp or /app/assets-backup. Do not deploy."
+}

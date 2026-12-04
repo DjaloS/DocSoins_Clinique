@@ -1,0 +1,51 @@
+{
+  "summary": "Iteration 20 — regression testing of the pure-refactor changes (remove hardcoded secrets, remove __import__ in records.py, decompose high-complexity functions in auth.py/appointments.py/notifications.py/schedules.py/seed.py, type hints in server.py). Behaviour unchanged. 26/26 new backend tests pass in /app/backend/tests/test_iter20_refactor.py. 14/15 run_r9 tests still pass (same pre-existing SMS-field flakiness as before). run_r1 now cleanly uses tests/creds.py (env-driven). Frontend smoke: patient/doctor/secretary all login and render dashboards correctly (doctor stats chart has 37 SVG nodes incl. recharts; secretary /caisse renders Caisse/Journal/Historique/Horaires/Agenda tabs with no errors).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/appointments/book notifications", "issue": "Pre-existing: notification record sometimes stored without 'sms' key when the patient phone fails Twilio sim; test in run_r9/test_notification_recorded. Not related to refactor."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "verified_flows": [
+    "auth login/me/refresh/logout OK for admin, doctor, secretary, patient (parametrised)",
+    "No-token, malformed Bearer, and invalid cookie all return 401 from /api/auth/me",
+    "forgot-password returns 200 with identical response shape for registered and unregistered emails",
+    "ADMIN_STAFF created via POST /api/v1/admin/team logs in with temp password; after PATCH .../status is_active=false, re-login returns 403 'Compte révoqué'. Test user cleaned up from users+admin_users.",
+    "GET /api/appointments/mine returns cancel_min_hours=48; every item has specialty, clinic_name, clinic_address, can_cancel, can_move, cancel_block_reason, move_block_reason",
+    "GET /api/appointments/stats days=7|30|90 for doctor and admin returns all 10 keys, revenue_by_day and appointments_by_day length == days, period_days == days",
+    "Invalid days (123) correctly falls back to 7",
+    "PUT /api/schedules validation: invalid duration (17) -> 400 'Durée de consultation invalide'; >2 ranges -> 400 'Deux plages horaires maximum'; invalid range (16->09) -> 400 'Plage horaire invalide'; overlapping ranges -> 400 'chevauchent'; invalid closed date '2026/12/25' -> 400 'Date fermée invalide'",
+    "Valid schedule save returns schedule + slots_generated; doctor's original schedule restored via fixture teardown",
+    "GET /api/records/{patient_id} works for doctor; POST /api/records/note (correct path) adds encrypted clinical note",
+    "Seed idempotency confirmed: after `supervisorctl restart backend`, all 4 seeded accounts still log in; /api/doctors + /api/slots return data",
+    "records.py no longer contains dynamic __import__ (grep returns empty)",
+    "run_r1/backend_test.py and run_r9/backend_test.py both import ADMIN_EMAIL/ADMIN_PASSWORD/SEED_PASSWORD from tests.creds (no hardcoded credentials remain in these two files)",
+    "Frontend smoke desktop 1920x1080: patient logs in and lands on /patient; doctor lands on /medecin with stats chart (recharts SVG present); secretary /caisse page renders without JS errors (tabs: Caisse, Journal de caisse, Historique, Horaires, Agenda semaine)"
+  ],
+  "test_report_links": [
+    "/app/backend/tests/test_iter20_refactor.py",
+    "/app/test_reports/pytest/iter20.xml",
+    "/app/test_reports/pytest/iter20_r9.xml",
+    "/app/test_reports/pytest/iter20_r1.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "appointments.doctor_stats cleanly refactored into 5 small helpers (_pct, _date_keys, _stats_doctor_id, _revenue_by_day, _appts_by_day). Response payload shape and keys preserved exactly.",
+    "appointments.my_appointments decomposition (_doctors_and_clinics / _decorate_location / _decorate_rules) keeps the exact same decoration keys consumed by the frontend MesRendezVous page.",
+    "schedules._validate split into _validate_range + _validate_day + _validate — all four French error messages ('Durée de consultation invalide', 'Deux plages horaires maximum par jour', 'Plage horaire invalide : …', 'Les deux plages d'un même jour se chevauchent', 'Date fermée invalide') unchanged and verified by tests.",
+    "routers/records.py no longer imports dynamically — grep '__import__' returns no matches.",
+    "tests/creds.py uses os.environ[...] (hard fail if ADMIN_EMAIL / ADMIN_PASSWORD / SEED_USER_PASSWORD are missing from backend/.env) — matches the stated security goal.",
+    "Pre-existing (not refactor): run_r1 contains stale tests (register now requires birth_date -> 422; secretary cannot bill a doctor outside its cabinet -> 403; telemed toggle requires admin approval -> 400). These are test-data mismatches, not regressions from the refactor. Recommend running test_iter20_refactor.py as the primary regression suite from this iteration forward.",
+    "Legacy test files test_iter16.py / test_iter17.py / test_regression_iter15.py / test_schedules.py / test_iter19_team.py still contain hardcoded credentials. The task only scoped run_r1/run_r9; those two are done. Consider migrating the rest in a follow-up for full consistency."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter20_refactor.py (new)"
+  ],
+  "success_rate": {"backend": "100% (26/26 new refactor regression tests)", "frontend": "100% (3/3 smoke flows)"},
+  "test_credentials": "admin souleymaned441@gmail.com / Keneya2026! (unchanged); dr.diallo@keneya.gn / Passer123!; secretariat@keneya.gn / Passer123!; patient@keneya.gn / Passer123! — read from backend/.env",
+  "seed_data_creation": "Created and deleted (users + admin_users) test_iter20_* members via test_revoked_admin_staff_cannot_login_and_cleanup. One PATIENT clinical note added via /api/records/note for patient@keneya.gn (encrypted, non-sensitive 'test note iter20'); harmless.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test_iter20_refactor.py is the new reusable regression suite for the pure refactor. It covers all the Behaviour-Unchanged assertions requested by E1 (auth 4 roles + 401s, revoke 403, appointments/mine decoration + 48h, stats days+fallback, schedules validation French messages + save/restore, records doctor flow, forgot-password generic, seed idempotency). It passes 100% after a fresh backend restart. Pre-existing run_r1 failures are stale tests (not refactor regressions)."
+}

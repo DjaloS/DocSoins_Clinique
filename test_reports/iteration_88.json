@@ -1,0 +1,33 @@
+{
+  "summary": "Iter88: tested the production demo-data cleanup and the PWA/SEO work. Backend: 5/5 pytest checks pass for seed._purge_orphans and seed._purge_demo_accounts. They ran on throwaway Mongo databases (tmp_iter88_*, dropped afterwards), with seed.db pointed at the temp DB and demo.demo_enabled patched. Results: orphans are deleted (ghost patient_id, doctor_id and doctor_user_id, plus orphan invoices, journals and subscriptions), is_demo doctors are deleted, and an unused 'Centre Médical de Kaloum' clinic is deleted while one still used by a real doctor is kept. Kept as required: users, drug_catalog, icd10, settings, plan_settings, app_settings, clinics created by the admin, admin_audit_logs and admin_users. Demo accounts and all their linked data are removed. Both functions do nothing when demo_enabled is True. The preview DB is unchanged: admin + 3 demo accounts, 1 demo doctor, 1 clinic, and no tmp DBs left behind. Frontend (preview) works as requested: manifest, icons, robots.txt, service worker v4, meta robots on public and private pages, the install buttons (card-install / footer-install) for iPhone, WhatsApp, Facebook in-app, Android with the synthetic install event and Android without it, the patient InstallBanner (iPhone guide with no App Store badge, in-app help, Android prompt), and quick-login for all 3 roles. Production docsoins.com was only read with GET requests and is still on the old build, as expected since nothing was published.",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "seed._purge_orphans (startup, production)", "issue": "Runs a full scan with delete_many on every non-kept collection at every startup, using a $nin list of all user and doctor ids. Fine at today's size, but it grows with the data and could hit the 16MB BSON limit at around 400k ids. It also removes records of deleted doctors that may be needed for accounting (invoices, daily_cash_journals). This was intended, but the main agent should confirm it is acceptable for financial history."},
+    {"endpoint": "seed._purge_orphans", "issue": "patient_records in the preview DB has a row whose patient_id is the string 'Aboubacar Sylla' (a name, not an id). In production, rows like this would be silently deleted on every startup. It is probably junk from an old bug, so check that records.py can never store a name as patient_id."}
+  ]},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "PWA install capture", "issue": "Two separate beforeinstallprompt listeners keep two separate deferred variables: lib/pwaInstall.js and a copy inside InstallBanner.jsx. If the landing InstallButton uses the prompt and the user then logs in as a patient without a full reload, InstallBanner still holds the used event. Calling prompt() on it again throws InvalidStateError, and InstallBanner.install has no try/catch. The fix is to make InstallBanner use useInstall() from lib/pwaInstall.js (also removes the duplicated isIos / isInApp / isStandalone code).", "affected_selectors": ["[data-testid=install-banner-btn]", "[data-testid=card-install]"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter88_purge.py", "/app/test_reports/pytest/iter88_purge.xml"],
+  "action_items": [
+    "(Optional) Remove the duplicate install-event capture: InstallBanner.jsx should use useInstall() from lib/pwaInstall.js, and the install handler should be wrapped in try/catch.",
+    "(Optional) After the install is accepted (appinstalled), the landing InstallButton stays visible in the browser tab, because 'installed' only checks display-mode standalone. Consider hiding it once appinstalled fires.",
+    "(Optional) robots.txt has no Sitemap: line. Also, /login and the other pages are both blocked in robots.txt and marked noindex, so crawlers that obey Disallow never see the noindex. This is acceptable, just be aware of it.",
+    "After publishing, check production: www.docsoins.com/robots.txt currently returns the SPA HTML, the manifest start_url is still '/?source=pwa', and the service worker is still docsoins-v3, so the old build is live."
+  ],
+  "critical_code_review_comments": [
+    "demo.demo_enabled needs all three: DEMO_MODE=true, a localhost MONGO_URL and a preview FRONTEND_URL, so production can't turn it on by accident. In preview these come from the process environment, not backend/.env.",
+    "_purge_orphans only checks user_id, patient_id, doctor_id, doctor_user_id and owner_id. The audit logs use actor_id and target_id, so they are kept. Messages, secretariat_options and files store owner_id as a user id, and team members point to users, so the purge is consistent with the schema.",
+    "In seed_all, _purge_demo_accounts runs before _purge_orphans, so the demo doctor's appointments, invoices and slots go with the account.",
+    "The meta robots regex in App.js covers /medecin and /medecin/ (dashboard) but not /medecin/<id>, which stays index, follow. Correct."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter88_purge.py"],
+  "success_rate": {"backend": "100% (5/5)", "frontend": "100%"},
+  "seed_data_creation": "None in the preview DB. Temp DBs tmp_iter88_* were created and dropped by the tests.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The install buttons on the home page have data-testid card-install and footer-install, not install-btn (install-btn is only the default prop). The help elements are <testid>-help. Quick-login testids: quick-login-médecin, quick-login-secrétariat, quick-login-patient (with accents). Use page.context.browser.new_context(user_agent=...) to emulate a device user agent. Screenshots are in /app/test_reports/iter88/. Admin dashboard not tested (no admin token, by design)."
+}

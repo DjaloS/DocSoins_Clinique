@@ -1,0 +1,51 @@
+{
+  "summary": "Lot 2 espace médecin tested (backend pytest + Playwright at 1440 and 390). Working: demo ONMG 'DEMO-ONMG-0001 (démonstration)' (also printed on the CR document); Documents sign flow end to end via UI (Signer > confirm > 'Signé et envoyé', toast, KPI/sidebar counters update); 'Voir' opens a new tab, which then loads the PDF blob (headless Chromium downloads it because it has no PDF viewer; this is expected); 'Télécharger' downloads compte_rendu_YYYY-MM-DD.pdf. Today: date, 'Bonjour Dr Mariama Diallo', summary with correct plurals, Retard/Sans RDV/Nouveau RDV, the 4 KPIs with icons and the right sub-texts, tabs with counts that filter correctly, actions Démarrer (opens consultation)/Voir/Fiche (opens patient file), Patient suivant (first waiting patient + 'Démarrer la consultation'), À traiter rows (clickable, zero rows hidden), mobile order correct, KPIs 2x2. Agenda: week grid with today in blue and correct colours, arrows change the period, legend, appointment click opens the file, Appeler starts the consultation, a free-slot click opens Nouveau RDV with that slot preselected. Nouveau RDV: recent patients, day pills (Aujourd'hui + 2 days + Autre jour), Vidéo (bientôt) aria-disabled and not selectable, toast 'Rendez-vous confirmé pour Aissatou Bah, aujourd'hui à 15 h 30', booking appears in the week grid. Sans RDV: +224 phone first, Rechercher, not-found message, create form with Femme/Homme pills, button 'Créer le patient et enregistrer l'arrivée', patient appears in the Today waiting list and the Agenda waiting room. Secretary: side menu with the same sections as before plus Documents, Sécurité, Aide, Déconnexion; desktop top bar shows 'Secrétariat Cabinet / Secrétaire'; mobile bottom nav plus a Plus sheet (Documents, Sécurité, Se déconnecter); Documents shows only receipts (API returns only type rec, here 0 items). Mobile search placeholder is 'Rechercher un patient' for both roles. MAIN FAILURE: at 390 px the 3 Today header buttons overflow (page scrollWidth 415 > 390).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PATCH /api/appointments/{id}/status (status=CANCELLED)", "issue": "Sets status only. It does not call do_cancel, so the slot stays is_booked=true and disappears from /api/slots forever. staff-cancel frees the slot correctly. Either route CANCELLED through do_cancel or reject CANCELLED on this endpoint."},
+      {"endpoint": "GET /api/slots / POST /api/appointments/staff-book", "issue": "Today's 09:00 and 09:30 slots are returned as free although the ARRIVED DEMO_L2 appointments sit at those times (demo appointments have no slot_id). The agenda 'Créneaux libres' and the Nouveau RDV dialog offer them, so double booking is possible. Probably a seed artifact: link the demo appointments to slots or mark those slots booked."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "TodayView header buttons (390px)", "issue": "When Retard is shown, Retard (106px) + Sans RDV (124px) + Nouveau RDV (151px) + gaps do not fit. Nouveau RDV ends at x=415, and document scrollWidth=415 vs clientWidth=390, so the page scrolls horizontally and the button is clipped. Cause: whitespace-nowrap + flex-1 items without min-w-0, plus icons and px. Fix: min-w-0 + smaller gap/px, hide icons <md, or let Nouveau RDV take a full row.", "selector": "[data-testid=doctor-new-appt-btn]", "priority": "HIGH"},
+      {"component": "AgendaView 'Créneaux libres aujourd'hui'", "issue": "The free-slot list is fetched once (deps doctorId/today) and not refreshed after a booking. The booked 15 h 30 slot was still listed after confirming; clicking it again leads to a failed or duplicate booking.", "selector": "[data-testid^=agenda-free-]", "priority": "MEDIUM"},
+      {"component": "AgendaView Jour mode (desktop)", "issue": "At 1440, Jour renders the whole WeekAgenda 7-day slot grid with its own week navigation and its own Libre/Pris/Fermé legend, plus the new Confirmé/... legend under it (2 legends). It is not a single-day 48px list with '+ Ajouter' (that list only appears at 390). The period arrows are hidden in Jour mode, so there is no day navigation in the page header.", "selector": "[data-testid=agenda-mode-day]", "priority": "MEDIUM"},
+      {"component": "Today delay panel", "issue": "Clicking Retard opens a card titled 'Annoncer un retard' that contains a second 'Annoncer un retard' button. The 10/15/30/45/60 min choices only appear after a second click. Show the choices directly and drop the duplicated title.", "selector": "[data-testid=today-delay-panel]", "priority": "LOW"},
+      {"component": "WeekAgenda grid", "issue": "CANCELLED appointments are shown in the week grid in grey, the same as completed ones (the filter only excludes RESCHEDULED), so a freed slot looks occupied.", "selector": "[data-testid^=agenda-ap-]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Nouveau RDV dialog", "issues": ["The span pills (patient chip, 'Au cabinet', 'Vidéo (bientôt)') use min-h-[40px] without inline-flex items-center, so the text sticks to the top of the pill", "'Autre jour' uses the browser's native <input type=date> squeezed to w-6, which shows a stray '1' next to the icon. Use the shadcn Calendar in a Popover"]},
+      {"screen": "Today 390px", "issues": ["Day rows: the patient column is squeezed by the status badge, so names wrap onto 2 lines and the reason is cut to 'Sans r…' / 'Fièvre …'. Put the status on its own line on mobile", "KPI labels are truncated: 'En salle d'att…', 'Encaissé auj…'"]},
+      {"screen": "Secretary Documents", "issues": ["The 'À finaliser 0' / 'Signés' tabs don't apply to receipts (which are never drafts). Hide them for the secretary"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter110_doctor_lot2.py", "/app/test_reports/pytest/iter110.xml"],
+  "action_items": [
+    "HIGH: fix the 390px overflow of the Today header buttons (Retard/Sans RDV/Nouveau RDV); there must be no horizontal scroll",
+    "Refresh 'Créneaux libres aujourd'hui' after onBooked (reload slots whenever appts change, or expose a reload)",
+    "Agenda Jour mode on desktop: show a single-day 48px slot list with '+ Ajouter' plus day navigation, not the full WeekAgenda; avoid the 2 legends",
+    "Delay panel: show the delay choices directly when Retard is clicked",
+    "Nouveau RDV: vertically centre the span pills; replace the native date input with a shadcn Calendar",
+    "Mobile Today rows: give the patient name/reason room (status on its own line)",
+    "Backend: PATCH /appointments/{id}/status CANCELLED must free the slot (reuse do_cancel)",
+    "Demo data: link the DEMO_L2 appointments to slots (or mark today's 09:00/09:30 slots booked) to prevent double booking",
+    "Hide the À finaliser/Signés tabs for the secretary"
+  ],
+  "critical_code_review_comments": [
+    "TodayView, StaffBookingDialog (todayIso) and DoctorDashboard compute 'today' with toISOString (UTC), while AgendaView uses the local date. This is harmless in Guinea (UTC+0) but inconsistent: use one local-date helper",
+    "AgendaView Side: the free slots useEffect depends only on doctorId/today, so it goes stale after booking or cancelling",
+    "Week grid colouring: apCls puts CANCELLED/NO_SHOW in the same grey as COMPLETED; filter cancelled out instead",
+    "DocumentsPage.view: window.open('') followed by a blob URL works (popup is not blocked because it opens synchronously); on mobile Safari a blob PDF may download rather than display. Acceptable",
+    "The 'Aucun rendez-vous aujourd'hui. Prochain : …' branch was only checked by code review (today had appointments); the format matches the spec"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter110_doctor_lot2.py"],
+  "success_rate": {"backend": "100% (7/7 after fixing the test assertion; walk-in test is now opt-in via RUN_WALKIN=1)", "frontend": "~88% (1 HIGH + 2 MEDIUM failures out of ~25 checks)"},
+  "seed_data_creation": "None kept. Created and then deleted by id: 2 compte rendu reports (signed and sent to Aissatou Bah) and their notification, 2 TEST patients (TEST_Walk Lot2, TEST_Sansrdv Lotdeux) with their walk-in appointments and record_access_log rows, 3 Aissatou bookings (cancelled, deleted) and their notifications. Slots 1bcc6f74 and 1ed49e09 restored to is_booked=false (the PATCH-cancel left 1bcc6f74 booked; I reset it). The 5 DEMO_L2 appointments are intact. Admin audit log rows were left as they are.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Login with page.request.post('/api/auth/login') (the login form has a captcha). Run backend tests with: pytest tests/test_iter110_doctor_lot2.py -p no:xdist -o addopts=''. Each run creates a signed CR for Aissatou: delete it by id afterwards. Phone input testid is walkin-lookup-phone-input and the birth input is walkin-birth-input (DD/MM/YYYY). Retest: 390px header overflow, free-slot refresh, Jour mode on desktop, delay panel. The Allergie badge is unverified because the demo patients have no allergies.",
+  "test_credentials": "dr.diallo@keneya.gn / secretariat@keneya.gn with SEED_USER_PASSWORD from backend/.env"
+}

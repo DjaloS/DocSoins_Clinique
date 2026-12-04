@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2" time="2.930" timestamp="2026-10-06T14:09:58.885568+00:00" hostname="agent-env-cb40734e-fc21-4aec-8902-75de314a3bdc"><testcase classname="tests.run_r1.backend_test" name="test_doctor_cannot_update_another_doctors_appointment" time="1.773"><failure message="assert 200 == 403&#10; +  where 200 = &lt;Response [200]&gt;.status_code">backend/tests/run_r1/backend_test.py:265: in test_doctor_cannot_update_another_doctors_appointment
+    assert altered.status_code == 403
+E   assert 200 == 403
+E    +  where 200 = &lt;Response [200]&gt;.status_code</failure></testcase><testcase classname="tests.run_r1.backend_test" name="test_booking_same_slot_is_atomic" time="1.031" /></testsuite></testsuites>

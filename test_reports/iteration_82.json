@@ -1,0 +1,33 @@
+{
+  "summary": "Iteration 82 (finitions et sécurité). Backend: 13/13 pass in tests/test_iter82_security_receipt.py after I fixed one critical bug. The bug: deliveries.py _send returned _public(dl) without the doctor argument, so every POST /api/deliveries/appointment/{id} (send) and POST /api/deliveries/{id}/resend returned 500 with a TypeError. The delivery row was still inserted before the crash. Fix: _public(dl, user['role']=='doctor'). Verified working: GET /config/demo returns 200 in preview and 404 with Origin docsoins.com; a demo login with Origin docsoins.com is refused (403); the 3 demo logins in preview return 200 without MFA; demo_enabled() returns False with DEMO_MODE unset and False with FRONTEND_URL=docsoins.com; the old admin JWT from /tmp/iter75_state.json gets 401 by cookie and by Bearer; visibility/me returns demo:true with missing=[] for dr.diallo; for TEST-doctor the keys and links are correct, and photo and onmg appear when unset (then restored). Open receipt: the doctor's history has open_status opened, not_opened or expired; the secretary's history has no opened_at, expires_at or open_status keys; opening via /shared/{token} with the code sets opened; expired → resend gives 200 with resent_of. Frontend (all pass): Secretary at 360: names are not truncated (scrollWidth == clientWidth, wraps); the badge « ✓ Terminé à 10 h 58 » is 20px high, on one line under the name; the action button is full width (294/328); no horizontal scroll. Doctor at 360 (TEST and demo): today-appts spans 16 to 344, the same as the kpi right edge 344; scrollWidth is 360. Banner: the demo shows the exact text « Compte de démonstration : il n'apparaît pas dans l'annuaire. » with no visibility-missing; TEST doctor chips Photo, Adresse du cabinet and « Au moins un jour d'horaires » navigate to s=profil and s=horaires, and the page scrolls (horaires scrollY 2469). ConsultCard history shows send-opened « Ouvert par le patient le 07/11 à 11:47 », send-not-opened « Pas encore ouvert », and send-expired « Lien expiré, renvoyer ». Clicking it resends: toast « Renvoyé au patient » and the history goes from 8 to 9 entries. Quick-login médecin, secrétariat and patient at 360 reach /medecin, /caisse and /patient.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/deliveries/appointment/{id} and POST /api/deliveries/{id}/resend", "issue": "500 TypeError: _public() missing 1 required positional argument 'doctor' (in _send, line 173). The delivery row was inserted before the crash. FIXED by the testing agent: _public(dl, user['role'] == 'doctor').", "priority": "CRITICAL"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "ConsultCard history", "issues": ["An expired row keeps the « Lien expiré, renvoyer » button after it has been resent, so the doctor can resend the same expired link many times. Consider showing « Renvoyé le … » once a newer delivery has resent_of == this id."]},
+      {"screen": "Doctor home 360 Rendez-vous du jour", "issues": ["« Voir / Envoyer » is left-aligned on the first row (when « Modifier la consultation » is present) but right-aligned on the other rows, which looks inconsistent."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter82_security_receipt.py", "/app/backend/tests/iter82_seed.py", "/app/test_reports/pytest/iter82.xml"],
+  "action_items": [
+    "Review the fix in backend/routers/deliveries.py _send (return _public(dl, user['role'] == 'doctor')). Send and resend were broken by the iter82 open-receipt change.",
+    "Optional: hide or replace « Lien expiré, renvoyer » for deliveries that have already been resent."
+  ],
+  "critical_code_review_comments": [
+    "deliveries._public signature change was not propagated to _send; add a regression test for send/resend (now covered by test_iter82_security_receipt.py).",
+    "tests/test_accounts.py 'token' re-runs setup() and resets the TEST-doctor fields (onmg_number etc.). Tests that change the TEST doctor must fetch the token first.",
+    "demo_enabled(): the request is None in seed/database paths, so only the env vars are checked there. That is fine, because DEMO_MODE defaults to false."
+  ],
+  "updated_files": ["/app/backend/routers/deliveries.py", "/app/backend/tests/test_iter82_security_receipt.py", "/app/backend/tests/iter82_seed.py"],
+  "success_rate": {"backend": "100% (after fix; 2/13 failed before fix due to 500)", "frontend": "100%"},
+  "seed_data_creation": "iter82_seed.py created 3 TEST_iter75ui_* appointments for today (08:30 completed consult with rx/report/receipt; 10:30 and 11:00 COMPLETED with long names), plus deliveries. All were removed by cleanup (0 appointments and 0 deliveries remain). TEST-doctor onmg_number was restored. No admin token was minted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "cd /app/backend; python tests/iter82_seed.py setup; pytest tests/test_iter82_security_receipt.py -p no:xdist -o addopts=''; python tests/iter82_seed.py cleanup. The test uses the old admin token in /tmp/iter75_state.json; do not mint new admin tokens. UI: inject the access_token cookie (python tests/test_accounts.py token doctor|secretary). Card path: /medecin?v=patients, placeholder 'Nom, téléphone ou date de naissance', type Test-Patient, then patient-search-result-*. Login page: use domcontentloaded, not networkidle (Turnstile)."
+}

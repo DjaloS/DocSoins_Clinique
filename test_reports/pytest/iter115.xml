@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="3.889" timestamp="2026-11-19T08:17:53.174725+00:00" hostname="agent-env-cb40734e-fc21-4aec-8902-75de314a3bdc"><testcase classname="tests.test_iter115_consult_finish" name="test_finish_twice_409" time="1.731" /><testcase classname="tests.test_iter115_consult_finish" name="test_finish_without_appt_creates_unpaid_completed" time="0.270" /><testcase classname="tests.test_iter115_consult_finish" name="test_demo_patients_allergies" time="0.425"><failure message="AssertionError: [('6afc652e5dcba12b580d1a00', {'allergies': [], 'no_known_allergy': False}), ('6afc652e5dcba12b580d19fb', {'allergies': [], 'no_known_allergy': False}), ('6afc652e5dcba12b580d19f6', {'allergies': [], 'no_known_allergy': False})]&#10;assert not [('6afc652e5dcba12b580d1a00', {'allergies': [], 'no_known_allergy': False}), ('6afc652e5dcba12b580d19fb', {'allergies': [], 'no_known_allergy': False}), ('6afc652e5dcba12b580d19f6', {'allergies': [], 'no_known_allergy': False})]">def test_demo_patients_allergies():
+        doc = db.users.find_one({"email": "dr.diallo@keneya.gn"})
+        did = db.doctors.find_one({"user_id": str(doc["_id"])})["id"]
+        pids = {a["patient_id"] for a in db.appointments.find({"doctor_id": did, "is_demo_data": True}, {"patient_id": 1})}
+        assert pids
+        missing = []
+        for pid in pids:
+            r = requests.get(f"{API}/records/{pid}", headers=H(doc))
+            if r.status_code != 200:
+                continue
+            d = r.json()
+            if not (d.get("allergies") or d.get("no_known_allergy")):
+                missing.append((pid, {k: d.get(k) for k in ("allergies", "no_known_allergy")}))
+&gt;       assert not missing, missing
+E       AssertionError: [('6afc652e5dcba12b580d1a00', {'allergies': [], 'no_known_allergy': False}), ('6afc652e5dcba12b580d19fb', {'allergies': [], 'no_known_allergy': False}), ('6afc652e5dcba12b580d19f6', {'allergies': [], 'no_known_allergy': False})]
+E       assert not [('6afc652e5dcba12b580d1a00', {'allergies': [], 'no_known_allergy': False}), ('6afc652e5dcba12b580d19fb', {'allergies': [], 'no_known_allergy': False}), ('6afc652e5dcba12b580d19f6', {'allergies': [], 'no_known_allergy': False})]
+
+tests/test_iter115_consult_finish.py:129: AssertionError</failure></testcase></testsuite></testsuites>

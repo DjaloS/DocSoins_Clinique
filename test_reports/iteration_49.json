@@ -1,0 +1,45 @@
+{
+  "summary": "Tested the Secrétariat option, the 'Formules' admin page, demo accounts, homepage logos, and regressions (prescription, dictation, /verifier, name title-casing), on both backend and frontend. Backend: 16/16 pytest pass after 1 fix. Found and fixed a CRITICAL bug: PUT /api/v1/admin/secretariat/{id} and PUT /api/v1/admin/plans/{id} both returned 500. The cause was that routers/audit.py ACTION_TYPES did not list 'SECRETARIAT_OPTION' or 'PLAN_UPDATE', so log_admin_action raised ValueError. The DB write had already happened, but the response was 500, sync_owner() never ran, and the admin UI would have shown an error. Verified via API: the secretariat/me payload; invites blocked with 403 when the option is off and 409 at the seat limit; invites created with 72h validity; the accept flow, including reused and expired tokens; the 403 medical block on prescriptions, records, reports and consultations for secretaries, while clinics, appointments and billing still return 200; on subscription expiry secretaries get 402 'Accès secrétariat suspendu', team_suspended_at is set, and access comes back when the subscription is restored; suspend, resume and remove; 'Demander l'activation' (PENDING, then 409 on a duplicate, then closed when the admin enables the option); admin plan edits show up in the public /subscriptions/plans; /config/demo is enabled in preview and disabled when the Origin is docsoins.com. Login with a suspended secretary returns 403 and login with a demo email from Origin docsoins.com returns 403; both were tested in-process with Turnstile bypassed. Frontend checks all pass: homepage payment section with 4 cards and real logos plus Disponible/Bientôt badges (desktop and 360px, no overflow); admin Formules and Secrétariat tabs save with a toast; doctor Mon équipe, the team card in Mon cabinet, and Mon forfait with dynamic prices; header-back on 360px goes to ?v=cabinet; secretary /caisse works and /medecin shows access-denied; /invitation/{token} handles password mismatch, creates the account and redirects to /login, and shows invalid for a used or unknown token; consultation Ordonnance step with the box-quantity block and the dictation panel; /verifier/{code} shows 'Document authentique'; patient names are title-cased in the UI; quick-login buttons appear in preview.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "PUT /api/v1/admin/secretariat/{owner_id}, PUT /api/v1/admin/plans/{id}", "issue": "Returned 500 (ValueError: action_type inconnu) because ACTION_TYPES in routers/audit.py was missing SECRETARIAT_OPTION and PLAN_UPDATE. FIXED by testing agent.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "secretariat.secretariat_state", "issue": "A custom admin option overrides the plan for good. If an admin ever saved seats (e.g. 2) or enabled=false, a later upgrade to CLINIQUE (10 seats included) still applies the old custom value, so the plan's included seats never take effect. Consider max(opt.seats, plan.secretary_seats), or resetting the custom option when the plan changes."},
+      {"endpoint": "secretariat.secretariat_state", "issue": "seats = opt.seats or plan.secretary_seats or 1. A plan configured with secretary_seats=0 silently becomes 1 seat."},
+      {"endpoint": "POST /api/auth/login", "issue": "The demo-email block runs after verify_turnstile, so on docsoins.com a bot without a token gets 400, not 403. Not a security issue, but the order differs from the spec."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PlanPage plan cards", "issue": "'Secrétariat : en option (50 000 gnf / mois)': .toLowerCase() on the whole line lowercased GNF. FIXED (only the first character is lowercased now).", "selector": "[data-testid=plan-page]", "priority": "LOW"},
+      {"component": "AuditLog", "issue": "No labels for the new SECRETARIAT_OPTION and PLAN_UPDATE action types; the raw code is shown in a grey pill.", "selector": "AuditLog.jsx ACTIONS", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin > Secrétariat", "issues": ["Start/end dates use native <input type=date>, shown as mm/dd/yyyy (US) instead of a French shadcn Calendar/Popover"]},
+      {"screen": "Homepage Moyens de paiement", "issues": ["'Bientôt' badges are small and low-contrast (pale yellow pill on white)"]},
+      {"screen": "Login", "issues": ["Quick-login demo buttons (Médecin/Secrétariat/Patient) have very light grey text, low contrast", "After accepting an invite, /login does not prefill the invited email"]},
+      {"screen": "/caisse secretary header", "issues": ["'Caisse Virtuelle' and 'Journal' nav pills both appear highlighted at the same time"]},
+      {"screen": "/verifier", "issues": ["'Ordonnance signé(e)' should read 'Ordonnance signée'"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter49_secretariat.py", "/app/backend/tests/test_iter49_regression.py", "/app/test_reports/pytest/iter49.xml"],
+  "action_items": [
+    "Keep the ACTION_TYPES fix in routers/audit.py, and add AuditLog.jsx labels for SECRETARIAT_OPTION and PLAN_UPDATE",
+    "Decide how a custom secretariat option should interact with a plan upgrade (seats/enabled override)",
+    "Replace the native date inputs in AdminSecretariat with the shadcn Calendar (French format)",
+    "Minor wording and contrast fixes (signé(e), Bientôt badge, quick-login buttons, double-active nav on /caisse)"
+  ],
+  "critical_code_review_comments": [
+    "admin_set and admin_set_plan write to the DB before log_admin_action. Any audit failure gives a 500 after the change is saved. Log first, or wrap the log call.",
+    "sync_owner sends an email on each suspension transition. It only fires once because of the $exists guard, so that is fine. sync_all, however, does N sequential secretariat_state calls (fine at the current scale).",
+    "invite() checks for an existing email but not for a race between two concurrent invites to the same email (low risk)."
+  ],
+  "updated_files": ["/app/backend/routers/audit.py", "/app/frontend/src/components/doctor/PlanPage.jsx", "/app/backend/tests/test_iter49_secretariat.py", "/app/backend/tests/test_iter49_regression.py"],
+  "success_rate": {"backend": "100% (16/16) after the audit fix; 0/5 admin PUTs before it", "frontend": "100% of tested flows"},
+  "seed_data_creation": "None left behind. These were created and then deleted: test_iter49_*@example.com secretaries and invites (one invitation email really went through Brevo to test_iter49_ok@example.com), a TEST prescription, the activation request and admin notifications, team_log entries, audit logs, and plan_settings. dr.diallo's subscription (CABINET ACTIVE until 2027-05-28), the option (enabled, 2 seats) and the plan defaults are restored.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run `pytest tests/test_iter49_secretariat.py tests/test_iter49_regression.py -n 0` from /app/backend. These tests mint JWTs directly, snapshot and restore the subscription, option and plans, and patch verify_turnstile in-process for the login tests. For the UI, use `python tests/shot_cookies.py > /tmp/ck.json` and set the access_token cookie. The doctor owner user_id is 6ac4fd4be5d11ff0620d33e0."
+}

@@ -1,0 +1,38 @@
+{
+  "summary": "Retest of the iteration 107 fixes. Backend: 4/4 new tests pass and the 6 iteration 107 regression tests still pass. Walk-in dialog: no horizontal overflow at 320 (iPhone SE, WebKit), 360 (Android, Chromium) and 390 px (iPhone 13, WebKit) on either step; all fields are fully inside the dialog. Agenda, CompleteProfileModal, the doctor's cash register and the 360 regressions pass. Two problems are left: (1) HIGH, /annuaire at 768 as the doctor, the header overflows the page (document scrollWidth 1240 for a 768 viewport) and 'Mon espace' (x 734-888) and the avatar are cut off on the right. (2) MEDIUM, on the secretary's /caisse at 360, the 'Encaissements' tab text is clipped (scrollWidth 102 > clientWidth 87) because the export button shares the row. The KPI amounts still break mid-word ('300 000 G / NF') for both doctor and secretary at 360.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Layout.jsx header on /annuaire (doctor, md to lg)", "issue": "At 768 the full staff nav (Aujourd'hui/Agenda/Patients/Caisse/Plus) plus header-my-space and the avatar/name overflow the header: documentElement.scrollWidth is 1240 at a 768 viewport, header-my-space is at x 734-888, and the page scrolls sideways. Root cause: line ~134 'nav hidden md:flex' for non-patient users. Now that inDir is excluded from isStaff, the doctor gets the md:flex nav at 768. Fix: use lg:flex when inDir (or for doctor/secretary), or hide the nav links in the directory below lg.", "selector": "[data-testid=app-header], [data-testid=header-my-space]", "priority": "HIGH"},
+      {"component": "CashRegister cash-subnav (secretary /caisse?tab=caisse at 360)", "issue": "The 'Encaissements' tab text is clipped: scrollWidth 102 vs clientWidth 87. With no title, the export button sits in the same row as the 3-column grid. The doctor's view at 360 is fine (105/105), and both 768 views are fine.", "selector": "[data-testid=cash-subnav-caisse]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Caisse KPIs at 360 (doctor and secretary)", "issues": ["'300 000 GNF' breaks mid-word into '300 000 G' / 'NF' in the 'Reste à encaisser' and 'Total facturé' KPIs. Iteration 107 asked for the amounts on one line: use whitespace-nowrap with a smaller font, or stack the KPIs."]}
+    ]
+  },
+  "passed": [
+    "Walk-in dialog at 320/360/390: scrollWidth == clientWidth on the phone step, the new-patient step and the approx mode. First/last name, birth input, calendar button, age chip, 'Je ne connais pas la date exacte', approx input and walkin-submit are all inside the dialog. Typing gives 14/03/1992 and '34 ans'; approx 1974 gives '52 ans'.",
+    "/annuaire at 1440: header, logo and Mon espace shown, no gutter (main 80-1360 inside max-w-7xl), app-footline. directory-back-space goes to /medecin?v=today at all widths.",
+    "/annuaire at 360: bottom nav kept, no public footer, filters sheet opens with 'Voir les médecins' visible, no overflow.",
+    "Caisse at 768 (doctor /medecin?v=caisse and secretary /caisse, side nav shown): short labels Encaissements/Journal/Clôtures not clipped, no page overflow. Doctor at 360 is fine.",
+    "Agenda at 360: agenda-walkin-btn is first (x16), agenda-new-appt-btn second (x184), both 160px wide. day-slot rows show Ibrahima Keita 15 h 00 and Kadiatou Diallo 16 h 00. At 1440 the week-slot entries for both are visible.",
+    "CompleteProfileModal: BirthDateField typing, calendar (1992/3/14), age chip, approx 1974 give '52 ans'. Submit saves birth_date 1974-01-01, birth_date_approx true, is_profile_incomplete false and the phone, then the modal closes.",
+    "/patients/mine: last_visit matches the DB rule for every patient. Ibrahima Keita (only appointment later today) has last_visit null and next_appointment today 15:00. skip=-1, limit=0, limit=51 and limit=abc return 422.",
+    "complete-oauth-profile: future date, bad month and bad format return 422; birthDateApprox is saved.",
+    "360 regressions: 'Annoncer un retard' popup on screen (x33-289, no overflow), patient list shows 6 cards with no overflow, specialty tiles and filters sheet OK."
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter108_retest.py", "/app/backend/tests/iter108_walkin_overflow.py", "/app/backend/tests/iter108_ui.py", "/app/test_reports/pytest/iter108.xml"],
+  "action_items": [
+    "HIGH: Layout.jsx, do not show the full staff nav at md when inDir (use lg:flex), so the header fits at 768 with no horizontal page scroll and 'Mon espace' is visible.",
+    "MEDIUM: CashRegister, at 360 with no title (secretary /caisse), move exportMenu onto its own row or shrink the tabs so 'Encaissements' is not clipped.",
+    "LOW: keep the KPI amounts ('300 000 GNF') on one line at 360."
+  ],
+  "critical_code_review_comments": ["The Layout.jsx nav breakpoint is out of sync with the inDir/isStaff change: the doctor/secretary nav needs the same lg breakpoint as the patient nav when shown in the public header."],
+  "updated_files": ["/app/backend/tests/test_iter108_retest.py", "/app/backend/tests/iter108_walkin_overflow.py", "/app/backend/tests/iter108_ui.py"],
+  "success_rate": {"backend": "100%", "frontend": "85%"},
+  "seed_data_creation": "iter105_seed setup/clean (TEST105 doctors/admin/patients) were cleaned afterwards, with 0 left. TEST pat1 was given is_profile_incomplete temporarily, then restored (phone and birth_date_approx unset). Demo accounts were not modified.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'cd /app/backend && python tests/iter105_seed.py setup', then 'python -m pytest tests/test_iter108_retest.py tests/test_iter107_patients_mine.py -n 0', then 'PLAYWRIGHT_BROWSERS_PATH=/pw-browsers python tests/iter108_ui.py [annuaire|caisse|agenda|regress|complete]' and 'python tests/iter108_walkin_overflow.py', then 'python tests/iter105_seed.py clean'. Retest only annuaire_768 (doc scrollWidth must be 768) and caisse_sec_360 (cash-subnav-caisse scrollWidth == clientWidth). Demo slot ids for today: 9b0fad8b... (Keita 15:00) and 22b95d2b... (Diallo 16:00); they change if the seed is rerun on another day. A one-off 'Login chunk failed to load' preview overlay appeared once on /medecin?v=patients and passed on rerun (preview hot-reload, not an app bug)."
+}

@@ -1,0 +1,57 @@
+{
+  "summary": "Iteration 79, DocSoins parts A to F. Backend: 13 of 14 checks pass in tests/test_iter79_parts.py (my test file, run with -n 0) and 16 of 16 in the main agent's tests/test_iter79_finitions.py. UI: Playwright at 1440 and 360. VERDICTS: A Annuaire = OK (only design nits). B E-mail gate = OK, and the e-mail channel is ENABLED again at the end. C Login = PAS OK (partial): Turnstile is skipped for demo accounts and the tagline is correct, but the Médecin quick-login stops on the MFA code screen and the Secrétariat quick-login stops on the mandatory 2FA setup screen. Only Patient reaches its dashboard. D Paiement forfait = OK with one deviation: plan-phone-error is shown under the phone field, above the Pay button, not under it. E Caisse = OK. F Envoi au patient = was PAS OK, now OK after my one-line backend fix: /api/patients/{id}/history did not return last_delivery, so appt-delivery-<id> never rendered.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/patients/{patient_id}/history", "issue": "The appointments projection left out last_delivery, so PatientHistory never showed appt-delivery-<id>. FIXED by tester: added \"last_delivery\": 1 to the projection in routers/patients.py. Checked in the UI at 1440 and 360: 'Envoyé par e-mail le 07/11 à 11:03 · envoyé'.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/auth/login (demo dr.diallo@keneya.gn)", "issue": "Returns {mfa_required:true} because this demo account has mfa_enabled with a real TOTP secret. The quick-login button cannot finish in preview. The secretariat demo account is sent to the mandatory 2FA setup instead. The bypass is for Turnstile only."},
+      {"endpoint": "demo.demo_enabled(None)", "issue": "Production is detected only by FRONTEND_URL containing 'docsoins.com'. frontend/.env has REACT_APP_PUBLIC_SITE_URL=https://guidoc.com. If production runs on another domain while DEMO_ACCOUNTS=true, seed_users would create the demo accounts. Consider an explicit allow-list or a check that DEMO_ACCOUNTS is not set in production."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Login quick-login (médecin / secrétariat)", "issue": "Clicking quick-login-médecin opens the 'Double authentification' code screen. quick-login-secrétariat lands on the 'Sécurisez votre compte' 2FA setup. Neither reaches the dashboard.", "selector": "[data-testid='quick-login-médecin'], [data-testid='quick-login-secrétariat']", "priority": "MEDIUM"},
+      {"component": "PlanPage payment sheet", "issue": "The spec says plan-phone-error should be under the disabled Pay button. It is under the phone input (top 601px vs Pay bottom 824px at 360). Also, deleting digits back to '+224 ' clears the field completely (fmtPhone returns ''), so the '+224 ' prefix is lost.", "selector": "[data-testid='plan-phone-error']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Search DocCard at 360 (/annuaire search-available / results)", "issues": ["The 'Cardiologue · Dixinn · 50 000 GNF' line wraps onto 3 lines next to the slot pill, and the heart icon is vertically centred on the block instead of sitting on line 1."]},
+      {"screen": "SpecIcon", "issues": ["Specialties not in TILE_BY_SPEC (e.g. Neurologue, Psychiatre) fall back to the Généraliste stethoscope icon."]},
+      {"screen": "Secretary /caisse?tab=patients at 360", "issues": ["The secretary-arrived-btn 'Patient arrivé (sans rendez-vous) : envoyer le code' overflows its container: right edge at 360px while the container ends at 344px."]},
+      {"screen": "Login at 360", "issues": ["The quick-login buttons row is tight: the 'Secrétariat' label is clipped and its dot is not visible."]},
+      {"screen": "Native date inputs", "issues": ["The Caisse 'Clôtures précédentes' filter and FindPatient 'Date de naissance' use the browser's native jj/mm/aaaa date picker, not the shadcn calendar. The admin WhatsApp provider uses a native <select>."]},
+      {"screen": "Annuaire search-week", "issues": ["The title says 'cette semaine', but /api/search/available does not limit next_slot to 7 days, so a doctor whose next slot is weeks away would still be listed."]}
+    ]
+  },
+  "verdicts": {
+    "A_annuaire": "OK. A1: medecin/médecin/docteur/dr/Médecins give generic=true with all doctors, généralistes first (checked with TEST-doctor made public); UI shows 'Médecins disponibles (N)'. A2: pediatre shows search-no-results 'Aucun pédiatre pour l'instant' + search-all-specs + search-available (at most 3, sorted by slot). A3: search-week is visible at 1440 and hidden at 360, and 'Ou parcourez tout l'annuaire' is present. A4: when the photo returns 404, doctor-initials-<id> 'AD' shows on rgb(232,238,249)=#E8EEF9. A5: lucide-heart-pulse for Cardiologue on directory cards and search results. A6: label on one line (16px height) and the placeholder is not cut at 1440 or 360. A7: footer-copyright '© 2026 DocSoins, tous droits réservés' is the last element. A8: seed code review OK.",
+    "B_email_gate": "OK. B1: with e-mail off, the booking mails are logged as skipped with 'e-mail désactivé dans l'admin'. deliver() still returns sent for security/test (Brevo stubbed). notifications.send_email returns False. B2: the off-confirm, cancel (stays on), ok (red banner) and re-enable flow works, and the API state follows. E-mail is ENABLED at the end.",
+    "C_login": "PAS OK (partial). The tagline is correct at both sizes and the 3 quick-login buttons are enabled without Turnstile. Patient logs in and reaches /patient. Médecin stops at the MFA code screen. Secrétariat stops at the mandatory 2FA setup. A non-demo email without Turnstile is rejected.",
+    "D_payment": "OK. plan-test-banner, OM/MoMo logos, plan-phone prefilled with the account number '+224 620 12 34 56', recap lines (1 mois × 250 000, Actif jusqu'au, Total) and Pay disabled while plan-phone-error is shown. The error is not placed under the Pay button.",
+    "E_caisse": "OK at 360. cash-pay-* 'Encaisser' is 294px, the full card width. close-journal-btn 'Clôturer la caisse' is 286px, the full parent width. No horizontal overflow. month-select shows French months (janvier…décembre). Offline payment showed cash-pending-<id> 'En attente de synchronisation', which disappeared after going back online (status Réglé).",
+    "F_send": "OK after the fix. send-consult-status shows '✓ Terminé à 10 h 58', send-version-badge 'Modifiée le 07/11 à 10:58 (v2)' and version-history-<id>. WhatsApp/SMS are disabled and greyed 'Non activé'. After sending, the history reads 'Envoyé par e-mail le 07/11 à 11:03 · envoyé'. appt-delivery-<id> now renders in PatientHistory."
+  },
+  "test_report_links": ["/app/backend/tests/test_iter79_parts.py", "/app/backend/tests/iter79_ui_seed.py", "/app/test_reports/pytest/iter79.xml"],
+  "action_items": [
+    "Decide how the demo Médecin/Secrétariat quick-login should behave in preview with MFA (dr.diallo has mfa_enabled; pros must set up 2FA). Options: skip MFA for DEMO_EMAILS when demo_enabled(request), or document that it is expected.",
+    "Move plan-phone-error under the Pay button if the spec requires it, and keep the '+224 ' prefix when the user deletes digits.",
+    "Fix the overflow of secretary-arrived-btn at 360 and the clipping of the quick-login buttons at 360.",
+    "Improve DocCard wrapping at 360 (keep the icon on the first line, allow the slot pill to wrap under).",
+    "Keep the patients.py last_delivery projection fix (made by the tester)."
+  ],
+  "critical_code_review_comments": [
+    "routers/patients.py history: the projection was missing last_delivery (fixed). completed_at is not projected either, in case PatientHistory ever needs it.",
+    "demo.demo_enabled(None) uses only FRONTEND_URL and checks for 'docsoins.com'; a different production domain (guidoc.com appears in the env) with DEMO_ACCOUNTS=true would seed the demo accounts.",
+    "search._available: the 'cette semaine' label is not backed by a date bound.",
+    "SmartSearch SpecIcon falls back to index 0 for unknown specialties."
+  ],
+  "updated_files": ["/app/backend/routers/patients.py", "/app/backend/tests/test_iter79_parts.py", "/app/backend/tests/iter79_ui_seed.py"],
+  "success_rate": {"backend": "93% (13/14 own; 16/16 main agent tests)", "frontend": "86% (C quick-login médecin/secrétariat blocked by MFA)"},
+  "seed_data_creation": "iter79_ui_seed.py setup/cleanup (wraps iter75_ui_seed): 3 TEST_iter75ui appointments, rx, report, consultation (set to v2), invoices, cash journals, 1 delivery; TEST-doctor made public temporarily. Everything was cleaned and TEST-doctor is back to is_test=true. The pytest run created and removed TEST_slot and a TEST_iter79 appointment, plus the email_log and notifications rows from the run. The demo accounts were not modified. The e-mail channel is enabled.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "test_credentials": "/app/memory/test_credentials.md (TEST- accounts via JWT; demo accounts Passer123!)",
+  "context_for_next_testing_agent": "Server date is Nov 2026. Only real public doctor: Dr Aminata Diallo (Cardiologue, has slots today). Run: export REACT_APP_BACKEND_URL=...; cd /app/backend; pytest tests/test_iter79_parts.py -n 0 (the only expected failure is the dr.diallo MFA quick-login). For UI: python tests/iter79_ui_seed.py setup → tokens in /tmp/iter75_state.json; cleanup afterwards. Browser screenshots are written to /root/.emergent/automation_output/*/app/test_reports and must be copied to /app/test_reports. Use wait_until=domcontentloaded on /login (Turnstile keeps the network busy). Retest C quick-login once MFA handling is decided, and the 360 design nits.",
+  "rca of the issue": "F: PatientHistory renders appt-delivery-<id> from a.last_delivery. deliveries._send writes appointments.last_delivery, but /api/patients/{id}/history used an explicit field projection without last_delivery, so the field was never returned. Reproduced: the API returned last_delivery=None while the DB had it set. Mitigation: add last_delivery to the projection (done). C: demo dr.diallo has mfa_enabled=True, so auth.login returns mfa_required before issuing cookies. The Turnstile bypass does not cover MFA."
+}

@@ -1,0 +1,59 @@
+{
+  "summary": "Tested patient space lot 1 (A1-A5) at 1440 and 360, the care/shares pending consent, and lot 2 account deletion (backend: request, confirm, deactivation, reactivation, doctor blocked, Google TEST_ account, purge, re-registration; UI: profile links, delete flow, done message, reactivation toast, public page, privacy, aide). Almost everything works. Problems found: (1) the documents ZIP export is broken: 'Télécharger mes documents' downloaded a single raw PDF and showed 'Aucun document à télécharger', so no ZIP is made; (2) /api/patients/search still returns a DELETION_PENDING patient (name, phone, email) to the doctor; (3) patient_seed.py cannot produce the 'pending' consent state; (4) the frontend did not compile at the start of testing (missing pako file after the jszip install). I fixed it by clearing the webpack cache and restarting the frontend.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/patients/search", "issue": "A DELETION_PENDING patient still comes back in the doctor's search of the cabinet's patients, with id, name, phone, email and birth date. Spec says a deactivated account must be invisible. Only exact_lookup (line 86) excludes DELETION_PENDING; search() at line 117 has no account_status filter. Other list endpoints built from followed_patient_ids() may have the same problem.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/auth/login", "issue": "reactivate_if_pending() runs before the MFA challenge. A correct password alone reactivates the account, even if MFA is never completed."},
+      {"endpoint": "POST /api/account/deletion/request", "issue": "No limit on how often this can be called: each call (and each click on 'Renvoyer le code') sends an e-mail through Brevo. Add a cooldown such as 1 per 60 s."},
+      {"endpoint": "DELETE /api/care/shares/{doctor_id}", "issue": "Withdrawing a pending booking consent changes nothing in record_shares or emergency_access, so r1 and r2 are 0. As a result nothing is written to record_access_log and no confirmation e-mail is sent."},
+      {"endpoint": "docs-source/patient_seed.py", "issue": "The seed books the appointments while the patient has no consultation, prescription or document yet. consent_state().show is then false, so record_consent is never stored and /care/shares returns 'limited', not 'pending'. I had to set record_consent on the future appointment in the DB to test A4. Create the consultation before the booking, or set record_consent in the seed."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "lib/zipDocs.js downloadAllDocsZip", "issue": "No ZIP is created. The patient has 1 prescription; clicking download-all-docs downloaded the raw PDF (Ordonnance_...pdf) and showed the toast 'Aucun document à télécharger'. Cause: jsPDF defines save() on each instance inside its constructor, so the patched jsPDF.prototype.save is never called; d.save() in prescriptionPdf.js uses the real method. Fix: make the PDF builders return the jsPDF doc (or accept an output callback) and call doc.output('blob') in zipDocs, without monkey-patching.", "selector": "[data-testid='download-all-docs']", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Profile", "issues": ["profile-email-value is a <p> but styled as a grey bordered box, so it looks like a disabled input. The spec asks for normal text."]},
+      {"screen": "Access (limited section)", "issues": ["A doctor with only limited access (basis 'appointment', no consent) is shown with the badge 'Accord à la prise de rendez-vous depuis le ...', which reads as if consent was given."]},
+      {"screen": "Home 360", "issues": ["In the documents row the doctor name is cut off ('Dr Mariama D…'). Minor."]},
+      {"screen": "Delete page, public page, privacy", "issues": ["The text mentions 'vos proches' (relatives' appointments and data), but the backend has no relatives feature. Remove it or implement it."]},
+      {"screen": "Footer", "issues": ["The 'Supprimer mon compte' footer link has no data-testid."]}
+    ]
+  },
+  "passed": [
+    "A1: Mes dernières ordonnances row on 2 lines (icon, type, date and doctor small; Voir/Télécharger/QR small buttons)",
+    "A2: next-appt-move present and disabled, next-appt-move-reason 'Déplacement possible jusqu'à 48 h avant'; subtitle 'Médecin généraliste · Centre Médical de Kaloum'; address: cabinet name, then street, district, city, no repetition",
+    "A3 at 360x740: next-appt-when-mobile 'Ven. 13 nov. · 9 h 00', arrival and fee in small text below; calendar/move/cancel buttons and waitlist link inside the card and above the bottom-nav (card bottom 662 < nav top 684); no horizontal scroll",
+    "A4: access-pending shows 'Accès complet à partir du 13/11, jour de votre rendez-vous', 'Accord donné' badge, access-revoke 'Retirer l'accord'; access-full-empty 'Aucun médecin pour l'instant.'; access-log-empty 'Aucun accès à votre dossier pour l'instant.'; home-card-access 'Aucun médecin'",
+    "A5: no HH:MM times found in any patient tab (9 h 00 format); phone '+224 620 00 00 03'; e-mail note 'Pour changer d'e-mail, contactez contact@docsoins.com'",
+    "API: /care/shares level pending + consent_from; DELETE withdraws it (level limited, record_consent.withdrawn_at set)",
+    "API deletion: GET info; request 400 without SUPPRIMER; code stored as sha256; 422 on bad format; wrong code 400 and attempts+1; confirm sets DELETION_PENDING, purge_on +30 d, upcoming appointments CANCELLED, slots freed, shares inactive, token_version+1 (old session 401), audit log without name or e-mail; doctor GET /records/{pid} 403 'désactivé'; login returns reactivated:true, status ACTIVE, purge_on removed, account_reactivated logged",
+    "Google TEST_ patient: google:true, delete flow works, purge_due removes the user and logs account_deleted, re-registering with the same e-mail works (tested in process, Turnstile stubbed)",
+    "UI deletion flow: profile-delete-account in red rgb(180,35,24); delete-continue disabled until SUPPRIMER (input upper-cases); 'Code incorrect' toast; delete-done 'sera supprimé définitivement le 11/12/2026. Reconnectez-vous...'; Fermer logs out; next login shows toast 'Votre compte est réactivé. Bienvenue !'",
+    "/supprimer-mon-compte public page with footer link; privacy has the 'Suppression de votre compte' section; /aide FAQ 'Comment supprimer mon compte ?'"
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter95_account_deletion.py", "/app/test_reports/pytest/iter95.xml"],
+  "action_items": [
+    "Fix zipDocs.js: the ZIP is never created (instance save() bypasses the prototype patch); render the PDFs to blobs explicitly",
+    "Exclude account_status DELETION_PENDING from /api/patients/search and the other doctor/secretary patient lists",
+    "Fix patient_seed.py so the booking consent is stored (patient must have a record before booking, or set record_consent)",
+    "Optional: limit /account/deletion/request; reactivate only after MFA; log and notify withdrawal of a pending consent; show profile e-mail as plain text; remove 'proches' from the text; add data-testid to the footer link"
+  ],
+  "critical_code_review_comments": [
+    "zipDocs.js monkey-patches jsPDF.prototype.save globally, which is fragile and does not work (see ui_bugs)",
+    "routers/patients.py search(): missing account_status filter (exact_lookup has it)",
+    "auth.login: reactivation happens before MFA",
+    "purge_due keeps patient_lookups, login_attempts and consent_log keyed by the user; check that this is intended for GDPR"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter95_account_deletion.py"],
+  "env_fix": "The frontend showed the webpack overlay 'ENOENT node_modules/pako/dist/pako.esm.mjs' (stale resolution after yarn add jszip). I cleared node_modules/.cache and ran supervisorctl restart frontend; it now compiles.",
+  "success_rate": {"backend": "93% (13/14, the failure is the search visibility bug)", "frontend": "90% (ZIP export broken)"},
+  "seed_data_creation": "Ran patient_seed.py, then patient_seed.py clean. Set record_consent on the seeded appointment by hand. Deleted my admin_audit_logs entries (10 account_* and 2 PATIENT_SEARCH since the seed start). The TEST_ google user was purged and its re-registered copy deleted. The demo patient is ACTIVE with no purge_on (token_version went up by 2 because of the deletions).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run test_iter95_account_deletion.py with -n 0 once, right after patient_seed.py and after setting record_consent on the future CONFIRMED appointment; it changes state (consent withdrawn, appointments cancelled). The browser tool has no pymongo; to override the deletion code from a UI test, run a background watcher (/tmp/watch.py) that rewrites users.deletion_code.hash to sha256('123456')."
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="5" time="2.776" timestamp="2026-11-19T02:58:19.110760+00:00" hostname="agent-env-cb40734e-fc21-4aec-8902-75de314a3bdc"><testcase classname="tests.test_iter112_lot4_security" name="test_doctor_book_status_remind" time="1.288" /><testcase classname="tests.test_iter112_lot4_security" name="test_secretary_actions" time="0.945" /><testcase classname="tests.test_iter112_lot4_security" name="test_admin_blocked_on_staff_cancel" time="0.021" /><testcase classname="tests.test_iter112_lot4_security" name="test_secretary_staff_cancel" time="0.048" /><testcase classname="tests.test_cabinet_isolation" name="test_other_cabinet_secretary_gets_403" time="0.000"><failure message="RuntimeError: Task &lt;Task pending name='Task-2' coro=&lt;_setup() running at /app/backend/tests/test_cabinet_isolation.py:16&gt; cb=[_run_until_complete_cb() at /usr/local/lib/python3.11/asyncio/base_events.py:181]&gt; got Future &lt;Future pending cb=[_chain_future.&lt;locals&gt;._call_check_cancel() at /usr/local/lib/python3.11/asyncio/futures.py:387]&gt; attached to a different loop">def test_other_cabinet_secretary_gets_403():
+&gt;       a, token = LOOP.run_until_complete(_setup())
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_cabinet_isolation.py:27: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def _setup():
+&gt;       sec = await db.users.find_one({"email": "secretariat@keneya.gn"})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       RuntimeError: Task &lt;Task pending name='Task-2' coro=&lt;_setup() running at /app/backend/tests/test_cabinet_isolation.py:16&gt; cb=[_run_until_complete_cb() at /usr/local/lib/python3.11/asyncio/base_events.py:181]&gt; got Future &lt;Future pending cb=[_chain_future.&lt;locals&gt;._call_check_cancel() at /usr/local/lib/python3.11/asyncio/futures.py:387]&gt; attached to a different loop
+
+tests/test_cabinet_isolation.py:16: RuntimeError</failure></testcase></testsuite></testsuites>

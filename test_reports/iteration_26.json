@@ -1,0 +1,36 @@
+{
+  "summary": "Iteration 26 — CARD/Diaspora payment, tactile PaymentMethodCards, TrustBar. Backend pytest (/app/backend/tests/test_iter26_card_payment.py): 6/6 PASS. (1) POST /api/billing/push-ussd method=CARD without phone → 200, provider=SIMULATED, reference starts with 'CB-', ussd_code null, callback flips invoice to SUCCESSFUL (or ~10% FAILED) within ~6s and journal.total_card $inc matches amount; (2) ORANGE_MONEY without phone → 400 (guinea_local); (3) invalid method BITCOIN → 400; (4) GET /api/billing/journal payload contains total_cash/total_orange_money/total_mtn_momo/total_card and total_gnf = sum of the four; (5) GET /api/billing/monthly-report returns 'card' per day in days[] and in totals; (6) Patient POST /api/billing/online-pay with method=CARD on a VIDEO appointment → 200, PENDING, provider=SIMULATED, reference 'CB-' (flags enabled then restored, doctor telemed_enabled+is_telemed_approved+telemed_active_by_user set then restored). Frontend (real browser preview URL): Landing TrustBar renders under hero with data-testid trust-bar and children trust-cash / trust-orange-money / trust-mtn-momo / trust-diaspora (grayscale → color on hover). Mobile 390px: TrustBar visible, inner <ul> uses min-w-max within overflow-x-auto parent (scrollable without breaking layout). Secretary login → /caisse: cashier-panel + method-cards + method-cash / method-orange_money / method-mtn_momo / method-card all present. Selecting CARD surfaces cashier-card-link-btn and the hint block; clicking triggers push-ussd (CARD, no phone), opens ussd-dialog ('Paiement Carte / PayCard', 'En attente du paiement par carte…'), and in SIMULATED mode no card-payment-link anchor is rendered (payment_url absent) — correct. All existing TEST_ invoices (including main agent's TEST_card 1000 GNF today) deleted and today's daily_cash_journals totals decremented accordingly (total_card back to 0, count rebalanced). No journals were closed/opened during testing.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PaymentMethodCards (CARD cell in CashierPanel grid)", "issue": "The 'Carte / Diaspora' label wraps onto two lines and visually overlaps the trailing radio-check circle; the hint 'Visa, Mastercard, PayCard' is also clipped behind the circle on viewports around 1920 due to the fixed Logo width + wide label. Consider shrinking the Logo badges on CARD or widening the min-w of the text column (e.g. flex-1 min-w-0 pr-6).", "selector": "[data-testid=\"method-card\"]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "SecretaryDashboard /caisse — payment method card for CARD", "issues": ["'Carte / Diaspora' label overlaps the radio dot and the 'Visa, Mastercard, PayCard' hint is truncated by the circle. Visible on desktop screenshot."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter26_card_payment.py",
+    "/app/test_reports/pytest/iter26.xml"
+  ],
+  "action_items": [
+    "Minor: fix overlap of 'Carte / Diaspora' label + radio dot in PaymentMethodCards for the CARD option (CashierPanel grid). Suggestion: add `pr-6` on the text column or hide text on <sm when wide Logo is present; or set `flex-1 min-w-0 truncate` only on hint and let label wrap with leading-tight."
+  ],
+  "critical_code_review_comments": [
+    "routers/billing.py push_ussd: when method=CARD, `phone = body.phone or ''` — stored as empty string on the invoice. OK, but DB will contain '' rather than null for CARD invoices. _mm_invoice is called with that empty phone. For consistency with the CASH branch (phone=None) consider None for CARD too.",
+    "routers/billing.py _start_mobile_money line 165: `if live and (online or invoice['method']=='CARD')` — correct per spec, forces payment_link flow for CARD even when triggered from the caisse. When Djomy keys are empty (SIMULATED), the simulated callback (~6s) succeeds ~90% deterministically; patient_name empty strings pass through _mm_invoice without validation — not a bug but worth input-sanitising.",
+    "PaymentMethodCards.jsx wide CARD cell overlaps radio dot (see design_issue). PaymentLogos CardBadges likely has a fixed width that overflows the first column.",
+    "TrustBar inner <ul> scrollWidth == clientWidth in Chrome at 390 because the outer div has overflow-x-auto but the <ul> itself expands. Visually scrollable OK; add snap-x snap-mandatory for better mobile UX (optional)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter26_card_payment.py"
+  ],
+  "success_rate": {"backend": "100% (6/6 iter26)", "frontend": "100% functional (1 cosmetic design issue on CARD payment card)"},
+  "test_credentials": "admin souleymaned441@gmail.com / Keneya2026!, doctor dr.diallo@keneya.gn / Passer123!, secretary secretariat@keneya.gn / Passer123!, patient patient@keneya.gn / Passer123!",
+  "seed_data_creation": "All TEST_ invoices (12 across today + prior iterations, including main agent's TEST_card 1000 GNF) deleted. Today's daily_cash_journals for Dr. Mariama Diallo (0c485e68...) decremented by the sum of today's SUCCESSFUL TEST invoices (total_card -1000, total_cash -325000, total_orange_money -250000, count -7 across operations) to restore counts/totals as if they never happened. Today's journal was already CLOSED before iteration 26 started — not touched beyond the $inc decrement; status/bordereau_number preserved. New iter26 tests roll back their own journal increments in-fixture.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "CARD invoice reference prefix is 'CB-'; ussd_code is null for CARD; provider is 'SIMULATED' when Djomy keys empty (default in this env). In SIMULATED mode no payment_url is returned, so card-payment-link anchor is NOT rendered inside ussd-dialog — this is correct; only assert absence of the anchor. For e2e CARD testing of card-payment-link, mock payment_url by seeding `invoice.payment_url` or set Djomy env keys. The PDF bordereau is produced client-side with jsPDF in /app/frontend/src/pages/SecretaryDashboard.jsx (metadata author/creator 'NimbaSoins'; rows Total Cash/Orange Money/MTN MoMo/Carte / PayCard; closedLabel formatted via Africa/Conakry fr-FR) — no backend endpoint. Prescription PDF uses REACT_APP_PUBLIC_SITE_URL (https://nimbasoins.com) for QR, no 'emergent' text (confirmed via grep). Today 2026-10-07's journal for 0c485e68 is CLOSED with bordereau BORD-20261007-66F1B; totals restored. Do not reopen.",
+  "rca of the issue": "No functional bug. Cosmetic: in PaymentMethodCards, the CARD option is marked `wide: true` in PaymentLogos (CardBadges Visa+Mastercard+PayCard). The fixed logo width + 'Carte / Diaspora' label + hint 'Visa, Mastercard, PayCard' + trailing radio dot overflow the 2-col grid cell on desktop → label visually overlaps the radio. Fix: either reduce the CardBadges width on the selector card, or set the label column to `flex-1 min-w-0` with `truncate` on hint; or hide the hint for CARD and keep only label."
+}

@@ -1,0 +1,59 @@
+{
+  "summary": "Three independent frontend-focused runs exercised the deployed Nymba Soin flows. Doctor period filtering for 30 and 90 days, the admin district map and tooltip, secretary PDF download, all four role redirects and logout, and Caisse Virtuelle method switching/change calculation were verified. Two minor frontend findings were reported: invalid div-inside-p markup in the Secretary journal status row (reported by all three runs), and SecretaryDashboard lint errors for an unescaped apostrophe and an unused eslint-disable directive (reported by run 2). No uncaught page errors or visible application error elements blocked the tested flows. Full payment submission and Mobile Money confirmation were intentionally not executed to avoid persistent financial records.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "title": "Invalid HTML nesting warning on the Journal de caisse tab",
+        "location": "SecretaryDashboard.jsx, Journal de caisse status row around the journal status Badge (reported as around line 170)",
+        "steps_to_reproduce": "Log in as secretariat@keneya.gn with Passer123!, open /caisse, click data-testid=tab-journal, and inspect the browser console while the journal status row renders.",
+        "expected": "The journal renders with valid HTML and without React DOM-nesting, hydration, or JavaScript console warnings.",
+        "actual": "The browser console reports: In HTML, <div> cannot be a descendant of <p>. The status row uses a p element containing Badge, whose implementation renders a div.",
+        "impact": "The journal and PDF flow remain usable, but invalid DOM can cause hydration or mounting inconsistencies and violates the requested no-JS-console-errors quality bar.",
+        "priority": "minor",
+        "found_by": ["run 1", "run 2", "run 3"]
+      },
+      {
+        "title": "Secretary dashboard contains an ESLint JSX text error and unused suppression",
+        "location": "SecretaryDashboard.jsx, raw apostrophe in the empty-state text around line 112 and doctorId effect suppression around line 39",
+        "steps_to_reproduce": "Run the frontend ESLint check against SecretaryDashboard.jsx.",
+        "expected": "SecretaryDashboard.jsx passes lint without JSX unescaped-entity errors or stale unused eslint-disable directives.",
+        "actual": "Lint reports react/no-unescaped-entities for the raw apostrophe in `Aucun RDV aujourd'hui...` and an unused eslint-disable directive on the doctorId effect.",
+        "impact": "The component compiles in the preview but can fail CI lint checks and the stale suppression can obscure future hook issues.",
+        "priority": "minor",
+        "found_by": ["run 2"]
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "critical_code_review_comments": [],
+  "action_items": [
+    "Replace the p wrapper around the Secretary journal status Badge with valid markup, or make the Badge render an inline element in that context, then verify the console is clean.",
+    "Escape the apostrophe in the SecretaryDashboard empty-state JSX and remove or correct the unused doctorId eslint-disable directive, then rerun lint."
+  ],
+  "test_report_links": [],
+  "updated_files": [],
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "checked_and_working": [
+    "Doctor login redirected to /medecin and logout returned to /login.",
+    "Doctor Statistics rendered the period selector and charts; period-30 triggered HTTP 200 GET /api/appointments/stats?days=30 and updated the title to 30 derniers jours with 30 points.",
+    "Period-90 triggered HTTP 200 GET /api/appointments/stats?days=90 and updated the title to 90 derniers jours with 90 points; revenue and attendance charts rendered.",
+    "Admin login redirected to /admin and logout returned to /login.",
+    "Admin revenue-by-district rendered the SVG district map and adjacent BarChart; district-bubble-Kaloum hover/click displayed district-tooltip with Kaloum and a GNF amount.",
+    "Secretary login redirected to /caisse and logout returned to /login.",
+    "The Journal tab rendered and download-bordereau-pdf-btn was enabled; clicking it produced a real browser download with a .pdf filename without a page exception.",
+    "Caisse Virtuelle method switching to Orange Money exposed the phone input; switching to cash and entering amount/received values displayed the expected 50,000 GNF change.",
+    "Patient login redirected to /patient and logout returned to /login; all four seeded role credentials redirected correctly.",
+    "No uncaught pageerror exceptions or visible application error elements occurred in the targeted flows; expected anonymous /auth/me 401 checks did not break rendering."
+  ],
+  "not_reachable": [
+    "A successful Mobile Money confirmation/polling transaction was not executed because it would create a persistent payment record; method selection was verified.",
+    "A successful cashier payment submission was not executed to avoid creating persistent financial records; cashier UI interactions and change calculation were exercised.",
+    "Backend API tests were not run because this review request was frontend-only."
+  ]
+}

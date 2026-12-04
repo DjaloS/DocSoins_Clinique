@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 78: DocSoins corrections 1 to 5. Backend: 13 of 13 pytest checks pass (tests/test_iter78_corrections.py, run with -n 0). UI: Playwright at 1440 and 360 on /annuaire, the public doctor profile, /admin?s=notifs and /admin?s=directory. VERDICTS: 1 Canal e-mail = OK. 2 Annuaire sans exemples = PAS OK: the 10 specialty tiles under the search bar (search-spec-tiles / search-tile-*) are NOT implemented anywhere in frontend/src. The backend part of point 2 is OK. 3 Noms uniformes = OK, with one minor profile issue. 4 Spécialités secondaires = OK. 5 WhatsApp préparation = OK.",
+  "verdicts": {
+    "1_email": "OK. GET /api/admin/notifications returns channels.email.enabled=true and the UI switch notif-switch-email is checked. The patient booking API (POST /appointments/book) logged an 'appointment' confirmation mail with status sent through Brevo. POST /appointments/{id}/remind (calls _email_reminder, the same function the cron's send_due_reminders uses) for an appointment tomorrow returned sent, the email_log reminder entry is sent, and reminder_status=sent.",
+    "2_directory": "PAS OK (frontend only). Backend: search for pediatre / medecin / mal de dents returns no 'exemple' name and no example flag. Centre Médical de Kaloum is listed for pediatre only while the admin has pediatre checked on it (tested by toggling, then restored). popular-searches returns only Cardiologue Dixinn (a real doctor). Neither page shows the text 'Noms d'exemple'. The tiles under the search bar are missing on /annuaire at 1440 (count 0). The footer 'Recherches fréquentes' is hidden because there are fewer than 3 items (showPopular = popular.length >= 3). This is acceptable: no fake links.",
+    "3_names": "OK. /doctors/meta returns practitioner names. The database has no 'Médecine Générale', 'Pédiatrie' or 'Cardiologie' left, and no name starting with 'Dr.'. PATCH /doctors/me with the alias 'Médecine Générale' and a fee is saved as 'Médecin généraliste' with the fee. A search result shows 'Médecin généraliste · Kaloum · 100 000 GNF' and 'Pratique aussi : Pédiatre'. In the admin directory, the name column is 320px with no truncation. Minor: the public profile shows 'Spécialité · Pratique aussi : …' but no quartier. Its location line shows only doctor.address, so it is an empty pin when there is no address.",
+    "4_secondary": "OK. A PENDING secondary is absent from /search?q=pediatre and from the public /doctors/{id} (secondary_review is not exposed). After admin approve it is visible in search (secondary=true, also=['Pédiatre']) and on the profile. After remove it is gone at once from search, the profile and the database. Removing it again returns 404 'Cette spécialité secondaire n'est pas sur la fiche de ce médecin'.",
+    "5_whatsapp": "OK. Choosing Meta and saving with phone id TEST999 stored it. Switching to Twilio and saving cleared phone_number_id and business_account_id. The test button shows an inline error under the button (wa-test-error: 'Ajoutez d'abord TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN dans les secrets') with no error toast, and it disappeared after about 5.4 s. Provider reset to empty. The e-mail channel is still enabled."
+  },
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "billing._confirm_appointment -> patient_notify.sms_payment_confirmed", "issue": "backend.err.log has 32 'KeyError: doctor_name' entries (an unhandled task exception, from before this run). Some appointments have no doctor_name, so the payment confirmation mail crashes. Use appt.get('doctor_name') or look the name up from doctor_id."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SmartSearch / Directory (/annuaire)", "issue": "The 10 colored specialty tiles under the search bar on desktop are not implemented. No 'search-spec-tiles' or 'search-tile-' exists anywhere in frontend/src. SPECS in landing/Discover.jsx already holds the 6th element (the smart-search id) but SmartSearch does not import it.", "selector": "[data-testid=search-spec-tiles]", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Public doctor profile /medecin/{id}", "issues": ["No quartier is shown next to the specialty. The MapPin line renders empty when address is missing; fall back to district.", "The languages icon renders with an empty value when there are no languages."]},
+      {"screen": "/admin?s=notifs WhatsApp card", "issues": ["'Fournisseur : twilio' shows the raw lowercase value instead of the label 'Twilio' / 'Meta Cloud API'."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter78_corrections.py", "/app/backend/tests/iter78_ui_seed.py", "/app/test_reports/pytest/iter78.xml"],
+  "action_items": [
+    "HIGH: add the 10 specialty tiles under the search bar in SmartSearch.jsx. Use data-testid='search-spec-tiles' on the wrapper, which should be hidden below lg/md (for example 'hidden md:grid'), and 'search-tile-<id>' on each tile, using SPECS from Discover.jsx with colored icons. A click should run the search with spec=<id>.",
+    "LOW: DoctorProfile.jsx should show 'Spécialité · Quartier' (doctor.district) and hide the empty address and languages rows.",
+    "LOW: guard against a missing doctor_name in patient_notify.sms_payment_confirmed and sms_moved (KeyError in the logs).",
+    "LOW: show the provider label instead of the raw value in the WhatsApp channel card."
+  ],
+  "critical_code_review_comments": [
+    "send_due_reminders sends to every CONFIRMED appointment for tomorrow. It was not run directly, to avoid mailing real patients; it was verified through /remind, which uses the same _email_reminder.",
+    "search._data caches for 60 s. Admin/doctor writes reset it, but direct DB changes (for example migrations) are not reflected for up to 60 s.",
+    "The footer 'Recherches fréquentes' needs at least 3 items, so it is hidden today with 1 real doctor. Confirm this is intended."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter78_corrections.py", "/app/backend/tests/iter78_ui_seed.py"],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "about 85% (the tiles feature is missing; everything else passes)"},
+  "seed_data_creation": "Temporary only: TEST_slot_* slot and a TEST appointment for TEST-patient with TEST-doctor (deleted). The email_log entries this run created were deleted by id, as were the patient notifications created since the test started. TEST-doctor was temporarily made public (is_test removed, schedule set, secondary Pédiatre) and then restored exactly. Centre Médical de Kaloum was replaced with its original document. Notification settings were restored (e-mail enabled, WhatsApp provider empty).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL=... ; cd /app/backend ; pytest tests/test_iter78_corrections.py -n 0. TEST-doctor is is_test (hidden from the public pages). For UI checks, run 'python tests/iter78_ui_seed.py setup' (makes it public with an approved Pédiatre secondary) and 'restore' afterwards. The only real public doctor is Dr Aminata Diallo (Cardiologue, Dixinn). After the tiles are added, retest only point 2 UI: search-spec-tiles visible at 1440 with 10 search-tile-*, clicking search-tile-pediatre runs the search, hidden at 360."
+}

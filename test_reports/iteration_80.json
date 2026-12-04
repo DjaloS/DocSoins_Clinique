@@ -1,0 +1,47 @@
+{
+  "summary": "Iteration 80 (CORRECTIONS APRÈS TEST). Backend: 13/14 pytest pass (only failure is the X-Forwarded-Host spoof case, which the ingress overwrites, so it is not a real bug). Frontend: quick-login for all 3 roles in a fresh 1440px context works (lands on /medecin, /caisse, /patient in about 4.5 s, no spinner, no MFA, scrollY 0). PageLoader watchdog shows « Le chargement prend trop de temps » + Recharger at about 10.3 s at 1440 and 360 when the DoctorDashboard chunk hangs, and Recharger reloads. Unauthenticated /admin redirects to /login, and /admin with a minted admin token shows the dashboard. Doctor and secretary home at 360 meet every layout requirement. The send-to-patient modal matches the spec, the send works, the modal closes and the card history updates. Bell count clears on open and stays 0 after reload. Demo config is enabled:false for Origin docsoins.com, and login with Origin docsoins.com returns 403. 2 real bugs found: (1) HIGH: the « Envoyer au patient » button on ConsultCard is invisible (white text on white background). (2) HIGH: ConsultCard/_documents attaches the wrong documents to consultations that have none of their own.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/deliveries/appointment/{id} (routers/deliveries.py _documents)", "issue": "The fallback queries ({'created_at': {'$gte': day}} for rx when not linked by appointment_id, and always for medical_reports) have no upper bound and no appointment link. A COMPLETED consultation with no documents of its own shows (and lets you send) the rx and compte rendu of ANOTHER consultation of the same patient from that day or any later day. Reproduced: the 10:00 and 10:30 consultations (no documents) showed ORD-A8AE755598 and Compte rendu v1 from the 08:30 consultation. An old consultation (e.g. 6 Nov) would show today's documents. Fix: filter reports by appointment_id/consult_ref, or bound the query to created_at in [day, day+1) and exclude documents already attributed to another appointment.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "routers/deliveries.py _send (portal channel)", "issue": "The portal notification is inserted directly, without the new dedupe used in mailer.deliver. Sending the same documents twice creates 2 identical unread notifications « Nouveau document disponible »."},
+      {"endpoint": "mailer.deliver", "issue": "Addresses ending in @sans-email.guidoc or .local are logged in email_log with error='désinscrit' (wrong label). The expression `'pas d'e-mail' if not to else 'désinscrit'` should distinguish placeholder addresses from opt-out."},
+      {"endpoint": "POST /api/auth/login (preview)", "issue": "Demo accounts can log in WITHOUT a turnstile_token through the normal API in preview (200) — expected for quick-login, but it also means anyone on the preview URL can script these accounts. With Origin docsoins.com it returns 403 (correct)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SendToPatient.jsx SendToPatientButton used by ConsultCard", "issue": "The « Envoyer au patient » button on the consultation card renders as an empty white box. The className merges the default 'text-[#1F5FD1] bg-white' with the override 'bg-[#1F5FD1] text-white', and the computed style is bg rgb(255,255,255) with color rgb(255,255,255). The main CTA of the mockup is invisible. Fix: don't hardcode default colors when className is passed (or use a variant prop / tailwind-merge).", "selector": "[data-testid=send-open-{apptId}] inside consult-card-{apptId}", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Slow /api/auth/me", "issue": "When /auth/me hangs, the axios 8 s timeout fires before the 10 s watchdog, so the user is sent to /login (no cached session in a fresh context) even though the cookie is valid. Not an infinite spinner (requirement met), but on a slow network a logged-in user sees the login page instead of « Le chargement prend trop de temps / Recharger ». Consider showing the PageLoader too-long state, or a retry message, when the error has no response, instead of setUser(false).", "affected_selectors": ["auth-loading", "loading-too-long"]}
+    ],
+    "design_issues": [
+      {"screen": "Doctor/secretary home 360px", "issues": ["« Sans rendez-vous » button: the Plus icon is not visible (squeezed out at 158px width), while « + Rendez-vous » shows it, so the two buttons look inconsistent", "Doctor KPI « Encaissé 100 000 GNF » overflows its card at 360px (text runs past the right border)", "Secretary « Rendez-vous du jour » rows: patient names are cut off (« Test-Patie… ») and the « ✓ Terminé à 11 h 21 » badge wraps onto 2 lines"]},
+      {"screen": "Send modal", "issues": ["Reçu is unchecked by default (only rx + CR are preselected), so the button reads « Envoyer 2 documents ». Check against the mockup whether all 3 should be preselected"]},
+      {"screen": "Patient home (TEST patient)", "issues": ["7 old R-20261106-* receipts from earlier test iterations are still listed under Mes reçus (leftover test data from previous agents, not created by this run)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter80_corrections.py", "/app/test_reports/pytest/pytest_iter80.xml"],
+  "action_items": [
+    "HIGH: fix the invisible « Envoyer au patient » button on ConsultCard (SendToPatientButton class conflict: bg-white/text-[#1F5FD1] vs bg-[#1F5FD1]/text-white)",
+    "HIGH: deliveries._documents must only return documents of THIS appointment (bound the created_at window or link reports to the appointment); currently it leaks documents across consultations",
+    "Dedupe the portal notification in deliveries._send (same as mailer.deliver)",
+    "Optional: on an /auth/me timeout without a response, show the too-long/Recharger screen instead of redirecting to /login",
+    "360px nits: Plus icon missing on « Sans rendez-vous », KPI GNF overflow, secretary row truncation"
+  ],
+  "critical_code_review_comments": [
+    "deliveries._documents: rx_q/rq fallbacks use an open-ended created_at >= day; the medical_reports query never uses the appointment id (sort created_at asc picks the first report of the day, which is wrong when there are 2 consultations the same day)",
+    "SendToPatientButton concatenates conflicting Tailwind utilities; the CSS order makes bg-white and text-white win",
+    "demo.demo_enabled: correct for Origin docsoins.com/guidoc.com; the unit check with Host guidoc.com + preview FRONTEND_URL returns False. seed_users returns before demo accounts when disabled. Existing demo users already in a prod DB are not removed, but login is 403 there",
+    "PageLoader watchdog works for Suspense chunks; the ProtectedRoute auth-loading stays hidden (display:none) under Suspense, which is harmless"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter80_corrections.py"],
+  "success_rate": {"backend": "93% (13/14; the 1 failure is an ingress-overwritten header, not a bug)", "frontend": "85% (all flows work; 1 HIGH visual bug on the main CTA + 1 HIGH data bug on the card)"},
+  "seed_data_creation": "Used tests/iter79_ui_seed.py setup (TEST_iter75ui_* appointments, rx, report, receipt, consultation v2, 2 deliveries) and then ran cleanup (3 appts, 1 invoice, 1 receipt, 2 deliveries, 1 journal, document notifications deleted). The dedupe test notification and its 2 email_log rows were deleted. TEST patient notifications were marked read by the mine/read test.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "export REACT_APP_BACKEND_URL=https://docsoins-preview--3xiep77t.preview.emergentagent.com; cd /app/backend; python tests/iter79_ui_seed.py setup; pytest tests/test_iter80_corrections.py -n 0 (the X-Forwarded-Host case is expected to fail because the ingress overwrites it); python tests/iter79_ui_seed.py cleanup. Tokens are in /tmp/iter75_state.json. UI path to the card: /medecin?v=patients, search 'Test-Patient', click patient-search-result-6aee5075292719c6dc79deec, then consult-card-{done appt}. Watchdog test: page.route('**/*DoctorDashboard*', hang) in a FRESH context (the service worker cache bypasses route in a reused page). Screenshots are in /app/test_reports/iter80/.",
+  "rca of the issue": "Invisible button: ConsultCard passes className 'bg-[#1F5FD1] text-white border-[#1F5FD1]' to SendToPatientButton, whose base class already has 'text-[#1F5FD1] bg-white'. Both utilities apply, and the stylesheet order decides: bg-white and text-white win. Doc leak: deliveries._documents queries prescriptions with $or [appointment_id, created_at>=day] and medical_reports with created_at>=day only, with no upper bound, so any later document matches."
+}

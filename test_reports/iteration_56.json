@@ -1,0 +1,27 @@
+{
+  "summary": "Patient search security fix tested (backend pytest 20/20 + UI FindPatient in doctor StaffBookingDialog, desktop 1920 + 360px). Name search /api/patients/search returns only cabinet-followed patients (doctor A gets [] for B's patient, B finds it; partial-phone search no leak; secretary of clinic sees clinic-doctor patients, other-clinic secretary gets []); admin gets 403 on search and lookup. /api/patients/lookup exact phone (9 digits, 224, +224, spaced) and case-insensitive exact email return only {id,name:'Prénom I.',masked:true}; partial phone/email return null. 20 lookups OK, 21st and 22nd -> 429, exactly one SEARCH_LIMIT in admin_audit_logs; every lookup/search logged PATIENT_SEARCH with found/not. staff-book: non-followed -> 403, after exact lookup by same user -> 200, another doctor's lookup does not grant (403), unknown patient 404. walk-in/new with existing phone -> 409 PHONE_EXISTS with masked patient only (no phone/email/birth date in body) and counts as a lookup. UI: 'Mes patients' empty message, partial phone -> lookup-empty + lookup-create (opens Nouvelle fiche patient dialog), exact phone/email -> 'Mariama T.' + 'Prendre rendez-vous' selects patient ('Patient : Mariama T.'), no phone/birth date leak in dialog. No functional bugs found.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "StaffBookingDialog > FindPatient 'Mes patients' (desktop, dialog max-w-2xl)", "issues": ["sm:grid-cols-4 inside the narrow dialog squeezes fields: name input text truncated, date placeholder 'jj/mm/aaa' and phone placeholder clipped, 'Rechercher' button label clipped ('Recherchei'), 'Date de naissance' label wraps to 2 lines so labels/inputs are misaligned. Suggest sm:grid-cols-2 (or md:grid-cols-[2fr_1.5fr_1.5fr_auto]) in this component"]},
+      {"screen": "StaffBookingDialog at 360px", "issues": ["Dialog content scrollWidth 373px > 360px viewport (~13px horizontal overflow)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter56_patient_search.py", "/app/backend/tests/iter56_ui_seed.py", "/app/test_reports/pytest/pytest_iter56.xml"],
+  "action_items": ["Optional: fix FindPatient 'Mes patients' grid layout inside StaffBookingDialog (clipped inputs/button on desktop)", "Optional: fix 13px horizontal overflow of StaffBookingDialog at 360px"],
+  "critical_code_review_comments": [
+    "exact_lookup phone regex is built per request and is unanchored-index (full collection scan on users with $regex); fine now but consider storing a normalized phone_digits field + index for scale.",
+    "Rate limit is per user only; multiple staff accounts of the same cabinet each get 20/h (by design, but consider per-cabinet ceiling).",
+    "A lookup by one user grants staff-book for 24h and once booked the patient becomes 'followed' so full details (phone, birth date, email) become visible via name search — intended flow, just noting the data exposure path is via a real appointment.",
+    "SEARCH_LIMIT alert check is not atomic (find_one then insert): concurrent requests at the limit could produce duplicate alerts (minor).",
+    "AuditLog listing requires root SUPER_ADMIN; UI of Journal d'activité not exercised (owner account must not be used) — DB entries and AuditLog.jsx labels for PATIENT_SEARCH/SEARCH_LIMIT verified in code."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter56_patient_search.py", "/app/backend/tests/iter56_ui_seed.py"],
+  "success_rate": {"backend": "100% (20/20)", "frontend": "100% functional (design nits only)"},
+  "seed_data_creation": "TEST_ doctors/secretaries/admin/patients/slots/appointments created per run with example.com emails and removed afterwards (users, doctors, slots, appointments, patient_lookups, admin_audit_logs, record_access_log by ids). Verified 0 leftovers.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Auth via cookie access_token=auth.create_access_token(uid,email,role,0); pro roles need mfa_enabled True; secretaries need a clinic with at least one active doctor else 402 subscription lock. Run `python /app/backend/tests/iter56_ui_seed.py setup|cleanup` for UI seed (writes /tmp/iter56_ui.json). Doctor UI: /medecin -> doctor-new-appt-btn opens staff-booking-dialog containing FindPatient. Avoid booking future slots with fake phones (SMS sent); tests use past slots (status PAST, no SMS). Admin Journal d'activité UI not tested (root super admin only)."
+}

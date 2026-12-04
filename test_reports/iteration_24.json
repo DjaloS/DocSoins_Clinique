@@ -1,0 +1,23 @@
+{
+  "summary": "Iteration 24 — Full validation of iter24 features (Nimba DLR + SMS statuses, phone correction, doctor agenda split, Dossier→DMP, past-slot PAST status, secretary clinic-upcoming). Backend: 13/13 pytest cases pass covering (1) DLR webhook 401/400 for bad/no token and missing id, (2) JSON + form-encoded + header-token DLR DELIVERED/UNDELIVERED/EXPIRED normalization updating appointments by sms_message_id, (3) secretary cash payment → sms_status=SIMULATED stored, (4) PATCH /api/patients/{id}/phone invalid→400, outside-cabinet→403, valid→persists phone and unsets sms_status/sms_message_id on future appts + propagates patient_phone, (5) GET /api/appointments/doctor excludes RESCHEDULED and honours from_date, (6) secretary 403 on foreign doctor_id, (7) staff-book on a past slot creates appointment with status='PAST'. Frontend (real browser, Chromium): secretary caisse shows appt-phone-{id} with SmsStatus icons (green double-check for DELIVERED, gray clock for SIMULATED/PENDING, red triangle for UNDELIVERED); clicking failed icon opens popover with sms-call-{id} + sms-fix-phone-input-{id} + sms-fix-phone-btn-{id} as specified. clinic-upcoming-appointments renders and contains the seeded future appointment (clinic-upcoming-{id}). Doctor dashboard has doctor-agenda-list AND doctor-past-list; clicking a Dossier (open-patient-{id}) switches to DMP tab and dmp-patient-name shows the correct patient ('Dossier de diallo souleymane'). Patient dashboard shows both 'à venir' and 'passés' sections.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iter24_dlr_sms.py",
+    "/app/test_reports/pytest/iter24.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "routers/patients.py update_phone: ObjectId.is_valid check is AFTER the scope_doctor_filter query which uses the raw patient_id string; a malformed id currently returns 403 (patient not in cabinet) instead of 404. Minor but ordering should be swapped so invalid-id returns 404 before cabinet check.",
+    "routers/dlr.py: using os.environ['NIMBA_DLR_TOKEN'] at request time means missing env var -> 500 instead of a cleaner 503. Low priority since the key is set.",
+    "patient_notify._patient_sms writes sms_message_id even when provider returned no id (None). Benign (None is overwritten by next SMS) but could leave appointment with sms_message_id=null + sms_status=SIMULATED, which is already what UI expects — fine."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter24_dlr_sms.py"],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (12/12 testid checks)"},
+  "test_credentials": "admin souleymaned441@gmail.com / Keneya2026!, doctor dr.diallo@keneya.gn / Passer123!, secretary secretariat@keneya.gn / Passer123!, patient patient@keneya.gn / Passer123!; NIMBA_DLR_TOKEN read from /app/backend/.env.",
+  "seed_data_creation": "During tests we inserted TEST_ prefixed appointments/slots/users; all cleaned up at the end. Patient phone was reset to +224620000003 as requested.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Reusable regression suite: /app/backend/tests/test_iter24_dlr_sms.py (uses session cookies — login via POST /api/auth/login sets httpOnly cookie). Dr. Mariama Diallo doctor_id = 0c485e68-b77c-40e5-8703-c0270393a379. SmsStatus icons are rendered inside RDV du jour cards on the Caisse tab (/caisse). The 'Prochains RDV du cabinet' list testid is clinic-upcoming-appointments with children clinic-upcoming-{apptId}. Doctor's Dossier button testid open-patient-{apptId} switches to DMP tab (second tab).",
+  "rca of the issue": "No bugs found. All iter24 features confirmed working end-to-end in backend + real browser."
+}

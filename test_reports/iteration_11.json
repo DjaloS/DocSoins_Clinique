@@ -1,0 +1,27 @@
+{
+  "summary": "Iteration 11: Tested patient 'Mes RDV' (Doctolib-style upcoming/past + 48h cancel rules) and doctor signature pad + prescription signature snapshot. 13/13 backend pytest pass. Patient UI (cancel confirm dialog, 'Garder le RDV'/'Oui, annuler', toast, past section with 'Annulé' badge, blocked buttons with 'Moins de 48 h : contactez le cabinet · +224620000002') verified. Doctor Signature tab (canvas drawing, Enregistrer -> toast + current signature image, 'Remplacer ma signature' label) verified.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/run_r7/backend_test.py",
+    "/app/test_reports/pytest/iteration_11.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "appointments.py _starts_at hardcodes Conakry = UTC+0 (matches spec); any future TZ change must be centralised.",
+    "appointments.py cancel endpoint uses require_roles('patient'); staff correctly 403. The /mine endpoint uses get_current_user, so any logged-in non-patient could call it and get an empty list — not sensitive but could be restricted to patient role for clarity.",
+    "doctors.py signature field size cap is 300 KB (Pydantic max_length). A dense 480x180 PNG stays well under this. Good.",
+    "doctors.py GET/PATCH list projections correctly exclude signature_png in /doctors, /doctors/{id} and admin.py /admin/doctors (verified by test_signature_not_leaked_public_endpoints).",
+    "prescriptions._issuer_snapshot snapshots signature at creation; /document falls back to live doctor data but explicitly nulls signature in that fallback -> old prescriptions created pre-signature correctly return doctor.signature null (verified)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/run_r7/backend_test.py",
+    "/app/test_reports/iteration_11.json"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (patient Mes RDV + doctor signature)"},
+  "test_credentials": "Used seeded accounts from /app/memory/test_credentials.md.",
+  "seed_data_creation": "Created transient TEST_ appointments for cancel/paid/<48h paths — all deleted and slots freed in teardown and a final sweep (3 TEST_ appts purged, slots released). Dr. Diallo signature left saved (per task note). No prescriptions left behind (test fixtures deleted their own rx).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Patient appointment cancel: POST /api/appointments/{id}/cancel (patient role only). Block rules in _cancel_block: non-active status / past -> 'Rendez-vous non annulable'; PAID -> 'Rendez-vous déjà payé : contactez le cabinet pour le remboursement'; <48h -> 'Moins de 48 h : contactez le cabinet'. GET /api/appointments/mine returns {items, cancel_min_hours:48}; each item is enriched with specialty, clinic_name, clinic_address, clinic_phone, is_upcoming, can_cancel, cancel_block_reason. Signature endpoints GET/PUT /api/doctors/me/signature; PNG data URL only; signature_png never leaked in /api/doctors, /api/doctors/{id}, /api/admin/doctors. Prescription doctor.signature is snapshotted at creation via _issuer_snapshot; replacing the signature later does not alter past prescriptions, and pre-signature prescriptions keep doctor.signature null (fallback nulls it)."
+}

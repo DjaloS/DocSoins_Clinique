@@ -1,0 +1,51 @@
+{
+  "summary": "Iteration 96 tested Part 2 (optional 2FA plus the show/hide eye on password fields), retested Part 1 (patient space lot 1) and retested Part 3 (account deletion), at 1440 and 360 px. Backend: 21/21 tests pass. 12 are deletion retests (cooldown 429, search hides DELETION_PENDING patients, full flow, reactivation, Google TEST_ account). 9 are new 2FA tests: new patient/doctor/secretary accounts have no 2FA and protected routes work; setup and confirm return 10 codes in xxxxx-xxxxx hex; login asks for a code; TOTP works; a backup code works once and is refused the second time; disable by password (401 when wrong, 400 when empty) and by e-mail code (429 cooldown, 400 when wrong); trusted devices are removed; an account that already had 2FA keeps it; admin without 2FA gets 403 'Double authentification requise' and mfa_setup_required true, and disable / disable-code return 403 for admin; a patient pending deletion is reactivated only after the 2FA check; Google login asks for 2FA when it is on. Frontend: the eye works on all 14 password fields tested (login, register, inscription-pro, reset-password, both invitation fields independently, admin/connexion, the 3 super admin fields, mfa-disable-password). Each is hidden by default, switches to text and back with the correct aria-label, and is 44x44 at 1440 and 360. Patient 2FA card in Mon profil: QR, wrong-code error, 10 codes, status 'Activée' after reload, disable with wrong then correct password, switch to the e-mail code. 2FA login screen (reached by intercepting the login response with a real mfa_token): TOTP login at 360; backup code (typed in capitals, lowercased by the field) at 1440; wrong code and reused code refused. Doctor home: mfa-nudge shows; Activer opens Mon cabinet scrolled to Sécurité at 1440 and 360; Plus tard calls snooze once, the card goes away and stays away after reload. The 2FA card also shows on /securite for doctor and secretary. No blocking MfaSetupModal for doctor or secretary. Admin card says 'Obligatoire', has no Désactiver button. MfaSetupModal and PayoutSettings texts are correct. P1: e-mail is plain text with the contact@docsoins.com line; pending state shows 'Accord donné' and 'Accès complet à partir du 14/11, jour de votre rendez-vous'; limited state shows 'Rendez-vous pris, accès limité'; the old wording is gone. P3: download-all-docs gives a real ZIP 'DocSoins_mes_documents.zip' with 5 PDFs (2 prescriptions, 1 report, 2 receipts) and the toast '5 document(s) téléchargé(s) dans un ZIP'; footer link testid present; no 'proches'; full deletion with code in the UI, then quick login shows 'Votre compte est réactivé. Bienvenue !'. No blocking bugs found. Only minor issues are listed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/mfa/verify", "issue": "A backup code sent in capitals (ABCDE-12345) returns 422, because the pattern only accepts lowercase hex. The UI lowercases the code so users are not affected. Lowercase before validating, or allow [A-Fa-f]."},
+      {"endpoint": "POST /api/auth/mfa/disable (password) and /mfa/confirm", "issue": "No limit on attempts. Someone holding a session can try unlimited passwords on /mfa/disable (401 each time). The 5-try lockout used for login is not applied here."},
+      {"endpoint": "backend/tests/test_accounts.py (test helper)", "issue": "setup() still sets mfa_enabled=True for doctor and secretary but stores no mfa_secret. These TEST- accounts can never pass a password login (mfa_required with no secret to check against), and the doctor nudge is hidden for them. Now that 2FA is optional, set mfa_enabled to False."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/login 2FA challenge", "issues": ["While the code screen is shown, the 'Continuer avec Google' button, the sign-up links and the quick-login buttons stay visible underneath. This is confusing; consider hiding them.", "'Faire confiance à cet appareil pendant 30 jours' is ticked by default."]},
+      {"screen": "Patient home (360 and 1440)", "issues": ["In the 'Mes dernières ordonnances' card, the doctor name is still cut off ('Dr Mariam…' at 360, 'Dr Mariama Dial…' at 1440); iteration_95 already reported this.", "The card is titled 'ordonnances' but also lists comptes rendus and reçus."]},
+      {"screen": "Mes documents 360", "issues": ["The prescriptions table (Nom du document / Créé le / Créé par / Patient concerné / Actions) is cut off on the right inside its card. Only 2 columns are visible.", "The same prescription appears both in 'Documents reçus de vos médecins' and in the table below."]},
+      {"screen": "Supprimer mon compte", "issues": ["Plural error: 'Vos 1 rendez-vous à venir seront annulés'. For one item it should read 'Votre rendez-vous à venir sera annulé'."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter96_mfa_optional.py",
+    "/app/backend/tests/test_iter96_deletion_retest.py",
+    "/app/backend/tests/iter96_ui_prep.py",
+    "/app/test_reports/pytest/pytest_iter96_mfa.xml",
+    "/app/test_reports/pytest/pytest_iter96_deletion.xml"
+  ],
+  "action_items": [
+    "Optional: cap attempts on /auth/mfa/disable (password) and /auth/mfa/confirm.",
+    "Optional: accept capital letters in backup codes on /auth/mfa/verify.",
+    "Update tests/test_accounts.py so TEST- doctor and secretary have mfa_enabled False.",
+    "Fix the cut-off doctor name in the home 'Mes dernières ordonnances' rows and the clipped table at 360 in Mes documents.",
+    "Fix the singular/plural text on the delete page; consider hiding Google, sign-up and quick-login while the 2FA code screen is shown."
+  ],
+  "critical_code_review_comments": [
+    "auth.get_current_user enforces 2FA only for role admin; demo accounts are exempt only in preview (demo_enabled). This is correct.",
+    "mfa_disable only updates users with role != admin, and the endpoint itself refuses admin. Defence in depth is fine.",
+    "zipDocs takes reports and receipts only from /deliveries/mine (documents the doctor sent). A receipt or report the patient can see but that was never 'sent' is left out of the ZIP. Check this is intended.",
+    "Running test_iter96_deletion_retest.py and test_iter96_mfa_optional.py in the same pytest run gives 'Event loop is closed' (the motor client is bound to the asyncio.run loop). Run them as separate pytest commands, -n 0."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter96_mfa_optional.py (new)",
+    "/app/backend/tests/iter96_ui_prep.py (new helper: TEST_ accounts plus tokens for UI tests, 'clean' argument)"
+  ],
+  "success_rate": {"backend": "100% (21/21)", "frontend": "100% of tested flows (minor design issues only)"},
+  "seed_data_creation": "Ran docs-source/patient_seed.py seed and tests/iter96_extra_docs_seed.py (twice, re-seeding after the deletion tests), then patient_seed.py clean at the end. Created TEST_ users test_mfa_*, test_ui96_* and test-* (via test_accounts.py), one TEST_ admin_users entry and the team_invite TEST_inv. All were deleted by id or exact e-mail. For the badge check I removed record_consent from 2 seed appointments for a moment and then restored it. The demo patient was deleted and reactivated through the UI; it ends ACTIVE. souleymaned441@gmail.com was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Turnstile is real: in-process tests must patch auth.verify_turnstile, as in test_iter96_mfa_optional.py. For UI 2FA tests: run 'python tests/iter96_ui_prep.py' to get access tokens (valid 15 min), add them as the access_token cookie (secure, httpOnly, sameSite None), then 'python tests/iter96_ui_prep.py clean'. To reach the 2FA code screen in the UI, intercept **/api/auth/login and return {mfa_required, mfa_token}, with a real token from in-process auth.login (valid 5 min), then click quick-login-patient. A TEST admin needs users.admin_role='SUPER_ADMIN' to see the team page with the SuperAdminPassword fields. The deletion-code UI flow needs /tmp/watch.py, which rewrites the deletion_code hash to sha256('123456').",
+  "test_credentials": "Demo accounts with SEED_USER_PASSWORD via the quick-login buttons; TEST_ accounts use the password TEST_Pass123!xyz and are deleted after the run."
+}

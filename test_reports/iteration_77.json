@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 77: secondary specialties and WhatsApp preparation. Backend: 15 of 15 pytest checks pass (tests/test_iter77_secondary_whatsapp.py) and the 27 of 27 regression tests from iteration 75/76 also pass. UI: Playwright at 1920 on /medecin?v=cabinet&s=profil, /annuaire search, /medecin/<id>, /admin?s=directory and /admin?s=notifs, and every requested flow works. Verdicts: Spécialités secondaires = OK, with one MEDIUM bug: a doctor whose stored specialty is an alias (for example 'Médecin généraliste') can no longer save the fee. WhatsApp préparation = OK.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PATCH /api/doctors/me", "issue": "MEDIUM: official_specialties() keeps only values[0] of each admin spec, so 'Médecin généraliste' is rejected even though the admin directory lists it as an alias of Médecin généraliste. CabinetView sends pick(profile) (including the stored specialty) on every save. Any doctor stored with an alias therefore gets 400 'Choisissez la spécialité principale dans la liste officielle' when saving the fee (profile-fee-save) or any other section until they re-pick the main specialty in Mon profil. Reproduced in the UI with TEST-doctor. Today only TEST-doctor and TEST-doctor2 have this value, but it will hit any real doctor stored with an alias, or any doctor after the admin changes the list."},
+      {"endpoint": "PUT /api/search/admin/doctors/{id}/secondary", "issue": "action=remove on a specialty the doctor does not have still returns 200 and writes a SECONDARY_REMOVE audit entry (matched on the doctor only). Expected 404."},
+      {"endpoint": "GET /api/search", "issue": "A PENDING (unverified) secondary specialty appears at once in search and on the public profile. Admin 'Vérifier' changes nothing for visibility. Confirm this is the intended product rule; if not, filter on secondary_review == APPROVED. Also: the section heading 'Pédiatres (2)' counts the generalist who also practises paediatrics, and /api/search/suggest counts only main specialties."},
+      {"endpoint": "PUT /api/admin/notifications (WhatsApp)", "issue": "When the provider is set back to '' (or meta is switched to twilio), the old phone_number_id and business_account_id are kept in the database. Clear the fields of the other provider on save."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CabinetView ProfileSection", "issue": "If the stored specialty is not in the official list, the select silently shows 'Choisir dans la liste officielle' and the sidebar still shows 'Médecin généraliste'. Nothing tells the doctor to re-pick, and other section saves fail (see the backend MEDIUM issue). Suggested fix: map aliases to values[0] in the backend (or in pick()), or show a warning.", "selector": "[data-testid=profile-specialty], [data-testid=profile-fee-save]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin notifications", "issues": ["The WhatsApp card shows the raw provider value 'Fournisseur : meta' instead of 'Meta Cloud API'.", "'Envoyer un test' uses the provider saved in the database, not the unsaved choice in the form; worth a hint."]},
+      {"screen": "Cabinet Horaires (pre-existing)", "issues": ["'Dates fermées' uses the browser's native date input (jj/mm/aaaa) instead of the shadcn calendar."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter77_secondary_whatsapp.py", "/app/test_reports/pytest/pytest_iter77.xml"],
+  "action_items": [
+    "MEDIUM: accept or normalise alias specialties in PATCH /doctors/me. For example, map any value from spec.values to values[0], or skip the official-list check when the specialty is unchanged. This unblocks the fee and other saves for doctors stored with an alias.",
+    "LOW: return 404 from the admin secondary remove action when the specialty is not in the doctor's list.",
+    "LOW: decide whether PENDING secondaries should be public. Today verification has no visible effect.",
+    "LOW: clear the fields of the other WhatsApp provider on save, and show the provider label instead of the raw value."
+  ],
+  "critical_code_review_comments": [
+    "search._data has a 60 s cache per process. It is invalidated on profile PATCH and on admin review; this is fine with --workers 1.",
+    "whatsapp.send_test reads os.environ for its keys. The backend reported Twilio as configured=False although TWILIO_* lines exist in backend/.env (they are not loaded into the server environment, or they are empty), so no real Twilio send was possible. If they get loaded later, the Twilio test would really send a message.",
+    "With no provider chosen, the test error reads 'Ajoutez d'abord un fournisseur dans les secrets'. The wording is odd; better: 'Choisissez un fournisseur'.",
+    "ProfileIn has no check on each item of secondary_specialties (only an explicit membership check). This is acceptable."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter77_secondary_whatsapp.py"],
+  "success_rate": {"backend": "100% (15/15 + 27/27 regression)", "frontend": "100% of requested flows (one MEDIUM bug found on the legacy alias)"},
+  "test_credentials": "JWT minted with create_access_token for TEST-doctor and the seeded admin; no passwords changed.",
+  "seed_data_creation": "Temporary: secondary_specialties on TEST-doctor and on demo doctor Dr. Mariama Diallo (0c485e68-...), and WhatsApp provider fields in app_settings.notifications. All restored: both doctors have no secondary_specialties or secondary_review, TEST-doctor specialty is back to 'Médecin généraliste' (address/phone/bio null, languages unset), and notifications are back to the original snapshot (whatsapp: enabled false, provider '', no ID fields). Side effect: admin audit entries SECONDARY_APPROVE/REMOVE were logged.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: export REACT_APP_BACKEND_URL=... ; pytest tests/test_iter77_secondary_whatsapp.py -n 0. TEST-doctor is hidden from the public directory (is_test). Use demo doctor 0c485e68-b77c-40e5-8703-c0270393a379 (Médecine Générale) for search checks. The email channel was already enabled=false in app_settings before testing (not changed). Do not send real WhatsApp/Twilio tests.",
+  "rca of the issue": "Legacy alias bug: search.official_specialties returns [s.values[0]], while DEFAULT_SPECS 'generaliste' has values ['Médecine Générale', 'Médecin généraliste'], and test_accounts.setup stores 'Médecin généraliste'. CabinetView useSave sends {...pick(profile), ...patch}, so the stored alias goes with every save and is rejected with 400. Reproduction: TEST-doctor with specialty 'Médecin généraliste' -> /medecin?v=cabinet&s=tarifs -> 'Enregistrer le tarif' -> error toast. Mitigation: normalise aliases to values[0] in the backend."
+}

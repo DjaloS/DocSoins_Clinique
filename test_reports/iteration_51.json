@@ -1,0 +1,38 @@
+{
+  "summary": "Tested the pre-publication batch. Backend: 5/5 new tests pass in tests/test_iter51_avant_pub.py. (1) ONMG: POST /api/prescriptions and POST /api/reports/{id}/validate return 409 with the exact message 'Ajoutez votre n° d'Ordre dans Mon profil pour signer.' when onmg_number is empty or whitespace. The report stays DRAFT. Both return 200 once DEMO-0001 is restored. (2) /api/auth/admin/setup-link returns the same 200 body for an admin, a non-admin and an unknown email. Only the admin gets a password_reset_tokens doc: sha256 hash, about 72 h expiry, no raw token stored. (3) In-process with Turnstile stubbed: the setup token works once in reset-password (reuse gives 400). TEST admin login gives 200 with an access_token cookie and an email_log entry kind='security' (status sent). 5 bad passwords then return 429, even with the correct password. One login attempt for the owner with 'Keneya2026!' gives 401. The owner's password_hash and MFA were not touched and its login_attempts were removed. Regression: iter49_regression, iter50_finitions and iter49_secretariat give 21/21 when run with a TEST SUPER_ADMIN (see context). Frontend: /admin/connexion shows all fields, submit is disabled without Turnstile, resend with an empty email shows an inline error and with an email shows the generic toast. /reset-password?token=x&admin=1 shows 'Créez votre mot de passe administrateur' with no green. Payments: 4 cards on one row at 360/390/1920 px, no page overflow. ONMG toast with 'Ouvrir Mon profil' leads to /medecin?v=cabinet&s=profil and the profile section shows (409 mocked via Playwright route). rxTitle/rxDose/rxQty/rxLineText checked in node: 'Amoxicilline 1 g · comprimé' / '1 matin, 1 midi, 1 soir · pendant le repas · 7 jours' / 'Qté : 2 boîtes (boîte de 14 · 21 comprimés)', with no duplicated form. UI regressions pass: login page, Mon forfait offline payment dialog (mailto contact), admin Formules manual activation, secretary 'Accès réservé au médecin'.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "auth._admin_alert", "issue": "Uses asyncio.create_task with no reference kept, so the task can be garbage-collected before the email goes out. Prefer FastAPI BackgroundTasks or keep the task in a set."},
+      {"endpoint": "/api/auth/admin/setup-link", "issue": "Also issues a 72 h password-reset link to admins who already have a password. Anyone who knows an admin email can trigger it (email-only, same risk as forgot-password, but valid 72 h instead of 1 h). Consider 72 h only when password_hash is null, otherwise 1 h."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AdminLogin resend", "issue": "Inline error 'Saisissez d'abord votre e-mail administrateur.' stays visible after a successful resend; setError('') is missing on success.", "selector": "[data-testid=admin-login-error]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "ResetPassword admin=1", "issues": ["Subtitle still says 'Choisissez un nouveau mot de passe' and the button says 'Réinitialiser'. Suggest 'Créer mon mot de passe'.", "'Retour à la connexion' points to /login instead of /admin/connexion."]},
+      {"screen": "Landing payments at 360px", "issues": ["'Disponible' badge is 69px wide, the CASH card 64px: the badge goes about 3px past the card edges (scrollWidth 65 > clientWidth 62). No page overflow."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter51_avant_pub.py", "/app/test_reports/pytest/iter51.xml", "/app/test_reports/pytest/iter51_regr.xml"],
+  "action_items": [
+    "(Optional) Clear the AdminLogin error after a successful resend",
+    "(Optional) Admin ResetPassword: back link to /admin/connexion and admin-specific button/subtitle text",
+    "(Optional) Shrink the payments badge text/padding at <380px so it fits inside the card",
+    "(Optional) Keep a reference to the _admin_alert task or move it to BackgroundTasks"
+  ],
+  "critical_code_review_comments": [
+    "The owner admin now has no MFA, so every pro/admin route returns 403 'Double authentification requise' with minted cookies. Old regression tests that use the owner as admin fail for this reason (not a product bug). I added an override: SHOT_ADMIN_EMAIL in tests/shot_cookies.py, test_iter49_secretariat.py and test_iter49_regression.py.",
+    "Offline rx queue (syncManager): a 409 ONMG is not retryable, so the prescription is marked failed with the ONMG message. The doctor must retry after adding the ONMG; the retry UI exists.",
+    "verify_password safely returns False for password_hash=None, so the owner is locked out of password login as intended."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter51_avant_pub.py", "/app/backend/tests/shot_cookies.py (SHOT_ADMIN_EMAIL env override)", "/app/backend/tests/test_iter49_secretariat.py (ADMIN_EMAIL env override)", "/app/backend/tests/test_iter49_regression.py (admin email env override)"],
+  "success_rate": {"backend": "100% (5/5 new + 21/21 regression)", "frontend": "100% of requested flows (minor cosmetic notes only)"},
+  "seed_data_creation": "Temporary only, all removed: test_admin@example.com (admin + ADMIN_STAFF), test_admin_regr@example.com (SUPER_ADMIN, mfa_enabled), test_nonadmin@example.com, TEST patient test_i51_*@example.com with appointment/report/prescription, test_secretaire@example.com from shot_cookies. Also deleted 12 orphaned @example.com password_reset_tokens left by earlier runs (their users no longer existed). dr.diallo onmg_number restored to DEMO-0001. Owner untouched: password_hash null, no MFA, 0 login_attempts. setup-link was never called for the owner.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run `SHOT_ADMIN_EMAIL=<test super admin with mfa_enabled> python -m pytest tests/... -o addopts='' -n 0`. Create and delete that admin yourself (see /tmp/mkadmin.py pattern: users role admin, admin_role SUPER_ADMIN, mfa_enabled True + admin_users role SUPER_ADMIN is_active). Never touch the owner souleymaned441@gmail.com. Admin login/lockout/alert are tested in-process by stubbing auth.verify_turnstile (real Turnstile keys). The ONMG toast was verified by mocking a 409 with page.route. A real end-to-end UI prescription signing without ONMG was not exercised."
+}

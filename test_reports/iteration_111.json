@@ -1,0 +1,52 @@
+{
+  "summary": "Tested Lot 3 of the doctor area (backend and frontend). Backend: 10 of 10 pytest tests pass. They cover free slots excluding booked, unlinked-taken and past times; staff-book double booking returning 400; PATCH status CANCELLED freeing the slot; identity for doctor and secretary; consultations/patient; PUT /records writing record_history, plus a no-op save writing nothing. Frontend works: Nouveau RDV dialog, Patients list at 1440 and 390, Aissatou's patient file, read-only consultation, 'Modifier (version 2)' edit mode, medical summary dialog (cancel discards, save persists, value reverted), Mamadou's no-share file, secretary file and the week legend. Five issues remain: (1) the known-patient walk-in never shows the 'Le patient est présent et donne son accord' checkbox; (2) the 3 Today buttons are not equal width at 360 px; (3) the 'Démarrer une consultation' button overflows the patient file at 390 px (page 409 px wide); (4) Agenda Jour mode (the WeekAgenda component, desktop and mobile) shows ARRIVED appointments as 'Fermé'/'Pris' with no name, leaves out appointments that have no slot, and uses the 09:00 format and the old legend; (5) several screens still show hours with a leading zero.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/schedules/{doctor_id}/week", "issue": "The appointments query only includes PENDING/CONFIRMED/COMPLETED. A booked slot whose appointment is ARRIVED or IN_CONSULTATION gets appointment=null, so the Jour agenda shows it as 'Fermé' (mobile) or 'Pris' with no name (desktop). Today's 09:00 and 09:30 DEMO_L2 slots show this. Appointments with no slot_id (16:00 and 16:30 today) never appear. The 'free' state also ignores _taken_times, unlike /api/slots."},
+      {"endpoint": "PATCH /api/patients/{id}/sex", "issue": "A sex change from the 'Modifier le résumé médical' dialog is not written to db.record_history, although the dialog says 'Chaque modification est notée dans l'historique du dossier'."},
+      {"endpoint": "PATCH /api/appointments/{id}/status", "issue": "There is no cabinet check for the secretary or admin role (only the doctor role is checked). Probably existed before this change; worth adding assert_cabinet."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "WalkInDialog (known patient)", "issue": "OralWalkin only renders when /api/care/consent-state returns show=true. It returns show=false for both Aissatou Bah (already has access) and Mamadou Camara (no record), so only the 'Envoyer le code au patient' flow appears. The spec asks for the checkbox 'Le patient est présent et donne son accord' and 'Enregistrer l'arrivée' for any known patient, with the code optional.", "selector": "[data-testid=walkin-oral-check]", "priority": "HIGH"},
+      {"component": "TodayView header buttons at 360px", "issue": "The grid is grid-cols-[auto_1fr_1fr], so widths are Retard 83px and Sans RDV / Nouveau RDV 117px each, not equal. If Retard is hidden (nothing left to receive), the remaining 2 buttons sit in the wrong columns. There is no horizontal scroll (page is 360px wide) and the text is not cut.", "selector": "[data-testid=today-delay-btn] parent", "priority": "MEDIUM"},
+      {"component": "PatientFile header at 390px", "issue": "'Démarrer une consultation' (whitespace-nowrap, flex-1) overflows the card. The page becomes 409px wide (horizontal scroll) and the button text is cut at the right edge. Seen on both Aissatou's and Mamadou's files.", "selector": "[data-testid=patient-file-consult]", "priority": "HIGH"},
+      {"component": "AgendaView Jour mode", "issue": "Desktop Jour mode still renders the full WeekAgenda grid with the 'Libre / Pris / Fermé / passé' legend and '09:00' times; this was already an action item in iteration 110. Mobile Jour list shows '9 h 00 Fermé' and '9 h 30 Fermé' for patients who are in the waiting room.", "selector": "[data-testid=agenda-mode-day]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Hours shown with a leading zero", "issues": ["SecretaryToday waiting room shows 'Mamadou Camara · 01:45' (toLocaleTimeString)", "WeekAgenda.jsx line 112 (desktop): {it.slot.start_time}", "FollowUpSection.jsx, NextAppointment.jsx (patient), ManageAppointment.jsx, DoctorProfile.jsx, MessagesView.jsx card picker, CashRegister.jsx, ScheduleEditor.jsx conflicts: all show raw HH:MM", "Patient notification text: 'le 19/11/2026 à 09:00'"]},
+      {"screen": "PatientFile", "issues": ["The Paiements and Documents tabs show no count (the code hides n=0, and Documents has no count at all); the spec says tabs show counts", "Mamadou's next appointment card shows today's ARRIVED appointment as '19/11/2026 à 9 h 00', while the list shows '20 nov., 9 h 00'. The date formats also differ.", "On mobile the tab row cuts 'Paiements' (it scrolls)", "Secretary file shows 'Historique du patient (votre cabinet)' below, which repeats the Rendez-vous card"]},
+      {"screen": "Nouveau RDV > Nouveau patient tab", "issues": ["FindPatient inside the tab shows its own 'Mes patients | Nouveau patient' sub-tabs, which duplicates the outer tabs"]},
+      {"screen": "Walk-in CodeStep", "issues": ["It still uses the old green colours (#0A6E4F), not the brand blue"]},
+      {"screen": "Read-only consultation (demo data)", "issues": ["Début '8 h 30' but Fin '2 h 25': finished_at in the demo data is earlier than the appointment time", "The demo consultation has no documents and no delivery, so Voir and Renvoyer could not be checked"]},
+      {"screen": "Medical summary dialog", "issues": ["Groupe sanguin uses a native <select>; it could use the shadcn Select for consistency"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter111_doctor_lot3.py", "/app/test_reports/pytest/pytest_iter111.xml"],
+  "action_items": [
+    "HIGH: WalkInDialog: always show the 'Le patient est présent et donne son accord' checkbox and 'Enregistrer l'arrivée' for a known patient. Do not gate it on consent-state.show; the presence code becomes optional. Check that /api/walkin/oral accepts patients who already have access and patients with no record.",
+    "HIGH: PatientFile at 390px: stop the header buttons overflowing, e.g. stack them (flex-col on mobile), or use a shorter label like 'Consultation' and allow wrapping. There must be no horizontal scroll.",
+    "TodayView at 360px: make the 3 buttons equal width (grid-cols-3, or flex-1 basis-0), keep the text whole, and handle the case where Retard is hidden.",
+    "Agenda Jour mode: include ARRIVED/IN_CONSULTATION (all non-cancelled) appointments in /schedules/{id}/week, show appointments that have no slot, and use hFmt times. On desktop, replace the WeekAgenda grid and legend with a single-day list.",
+    "Use hFmt ('9 h 00') everywhere: SecretaryToday hm(), WeekAgenda desktop, FollowUpSection, NextAppointment, ManageAppointment, DoctorProfile, MessagesView, CashRegister, and the backend notification texts.",
+    "Log sex changes in record_history (or include sex in the PUT /records payload).",
+    "Show tab counts for Paiements and Documents, including 0 if you want them always visible."
+  ],
+  "critical_code_review_comments": [
+    "routers/schedules.py week(): status filter $in [PENDING, CONFIRMED, COMPLETED] drops ARRIVED appointments; by_slot ignores appointments with no slot_id",
+    "WalkInDialog OralWalkin: `if (!state?.show) return null` hides the required flow",
+    "update_status: secretary/admin can PATCH any appointment without assert_cabinet",
+    "MedicalSummary EditDialog calls setF during render (`if (open && !f) init()`). It works but is fragile; use useEffect on open.",
+    "PatientList table rows are clickable <tr> elements with no keyboard access; the 'Ouvrir' cell is not a button"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter111_doctor_lot3.py"],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "~78% (14 of 18 checks; failures: walk-in checkbox, Today equal buttons, 390 patient file overflow, Jour agenda)"},
+  "test_credentials": "dr.diallo@keneya.gn / secretariat@keneya.gn with the SEED_USER_PASSWORD from backend/.env (Passer123!)",
+  "seed_data_creation": "None kept. The test inserts temporary TEST_ slots (16:00 and 00:00 today), creates a staff-book appointment for Aissatou and then cancels it, and edits and reverts Aissatou's antécédents. Everything is deleted by id afterwards: slots, appointment, my record_history entries and the booking notification. Aissatou's record is back to 'Hypertension depuis 2021', O+, Pénicilline.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Log in with page.request.post(BASE+'/api/auth/login') using an absolute URL. Run: cd /app/backend && pytest tests/test_iter111_doctor_lot3.py -p no:xdist -o addopts=''. It cleans up after itself. Demo doctor id is 9e520d19-cf4f-421d-95f5-cf8fcb12bbe4; Aissatou 6afc652d5dcba12b580d19f4 (phone 622123456); Mamadou 6afc652e5dcba12b580d19f6 (phone 655987612, limited access). The secretary's Patients tab is [data-testid=secretary-nav-patients]. At 02:39 UTC someone else (not this agent) recorded a 150 000 GNF cash receipt for Mamadou. Retest: walk-in checkbox, 360 Today buttons, 390 patient file overflow, Jour agenda, hour format."
+}

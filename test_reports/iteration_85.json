@@ -1,0 +1,30 @@
+{
+  "summary": "Frontend retest of the iter84 fixes. PASS: (1) At 1440x900, clicking each of the 7 TOC items highlights the right one. Wheel scrolling down goes profil to securite (Sécurité is now highlighted at the bottom) with 0 mismatches against the <=160px rule, and wheel scrolling up goes back to profil. (2) Cold deep links in a new context, 4 tries each for tarifs, equipe, horaires and securite: 16/16 end with the right TOC item highlighted and stay still from 2s to 7s. Tarifs and horaires end with top 24. Equipe ends with top 0 and securite with top 66. (3) The public doctor page at 360 has scrollWidth 360. waitlist-join-btn wraps onto 2 lines (x 58, width 244). (4) Directory, doctor home and secretary home at 360 and 1440: no sideways scroll. (5) The visibility chips address and slots navigate to ?s=profil and ?s=horaires, the target ends at top 24 and the TOC item is highlighted. FAIL: (a) Mon cabinet at 360 still has scrollWidth 392. The schedule day rows are fixed (252px wide), but schedule-save-btn is white-space:nowrap and 338px wide (x 54 to 392). (b) New: the deep links ?s=equipe and ?s=securite pull the user back. If the user scrolls up within about 4s, the page jumps back to the section (y 2771 to 3071, and 2863 to 3163). The stop rule |top-24|<4 is never met for these 2 sections, so the loop calls scrollIntoView again for about 4s.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ScheduleEditor save button (Mon cabinet 360px)", "issue": "The button label 'Enregistrer et recalculer les créneaux' is nowrap and 338px wide, so document scrollWidth is 392 instead of 360", "selector": "[data-testid='schedule-save-btn']", "priority": "MEDIUM"},
+      {"component": "CabinetView deep-link loop", "issue": "?s=equipe and ?s=securite: the target never reaches top 24 (equipe ends at 0 because TeamSection has no scroll-mt-6; securite's top is at least 66 at the bottom of the page). The interval keeps calling scrollIntoView for about 4s and pulls back a user who wheels away. Wheel and touch reset lock but do not clear the interval.", "selector": "[data-testid='cabinet-view']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Mon cabinet TOC", "issues": ["Clicking Mon équipe puts the section at top 0 (flush with the viewport) instead of 24 like the other sections, because the scroll-mt-6 card class is missing on TeamPage.jsx:125"]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "ScheduleEditor.jsx schedule-save-btn: add 'whitespace-normal h-auto min-h-[44px] max-w-full text-left' (or a shorter label on mobile) so scrollWidth is 360 at 360px",
+    "TeamPage.jsx:125: add scroll-mt-6 to section#equipe",
+    "CabinetView.jsx:140-151 deep-link loop: stop when top is stable between 2 ticks (|top-lastTop|<2) or when scrollY has reached its max, not only when |top-24|<4. Also clearInterval on wheel or touchmove so the user is never pulled back."
+  ],
+  "critical_code_review_comments": [
+    "CabinetView deep-link effect: the stop rule targets a fixed 24px offset and ignores sections that cannot reach it (last section, or a section without scroll-mt). It needs a stability or bottom-of-page exit, and it should cancel on user input.",
+    "VisibilityNotice address chip goes to the top of the #profil section, not to the address field. Acceptable, but focusing profile-address would be better UX."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "not tested (frontend-only request)", "frontend": "86% (12/14 checks)"},
+  "seed_data_creation": "Ran tests/iter82_seed.py setup before the homes screenshots and cleanup after. Dr Aminata Diallo was not modified. No other data was created.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Doctor and secretary tokens come from tests/test_accounts.py and are set as the access_token cookie. To check: at 360x800 on /medecin?v=cabinet, document.documentElement.scrollWidth must be 360 (the remaining culprit is schedule-save-btn). Deep-link pull-back test: open ?s=equipe in a new context, wait 1.2s, mouse.wheel -300 x6, read scrollY, then wait 3.5s; scrollY must not jump back. Wheel and click TOC now pass. schedule-editor sometimes takes more than 15s to appear on a cold load at 1440 (one flaky timeout). Screenshots are in /app/test_reports/iter85/."
+}

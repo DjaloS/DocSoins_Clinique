@@ -1,0 +1,27 @@
+{
+  "summary": "Rebrand NimbaSoins -> GuiDoc tested (frontend + backend smoke). All requested checks PASS. Landing: text logo guidoc (role=img, aria-label GuiDoc, Nunito 900, #0A6E4F, red #D7263D cross, 36px desktop / 30px mobile), no logo-guinee <img>, guinee-logo testid gone, badge 'Conçu pour la Guinée Conakry' present, h1 20px under badge (no gap), primary buttons rgb(10,110,79). Login desktop: white logo + yellow #F5B81C cross on dark panel, '© GuiDoc'; mobile 390: green logo (login-logo-mobile). Register/Pro register logos present. Logged-in header (patient, doctor via MFA, secretary via MFA): header-logo-img white + yellow cross, 36px desktop / 30px mobile; nav + bottom nav work. Footer: footer-logo, '© 2026 GuiDoc. Tous droits réservés.', 'GuiDoc Plateforme de e-santé en Guinée', contact@nimbasoins.com kept. Legal pages mention GuiDoc and keep contact@nimbasoins.com. Title 'GuiDoc e-Santé Conakry'; manifest name/short_name GuiDoc, theme/background #0A6E4F; all 6 icons 200 with correct content-type; index.html no longer references old logos; service worker precache only new icons (VERSION guidoc-v1). No 'NimbaSoins' text on landing, login, register, inscription-pro, annuaire, doctor profile, patient dashboard, doctor dashboard, /forfaits, secretary /caisse. No horizontal overflow at 390px on /, /annuaire, /login, /register, /forfaits, doctor profile, patient dashboard. Secretary bordereau PDF (drawPdfLogo) downloads without error. Backend: GET /api/ -> 'GuiDoc API'; MFA otpauth issuer=GuiDoc.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "App router", "issue": "No catch-all/404 route: unknown URLs (e.g. /dashboard) render a blank white page (pre-existing, not part of rebrand)", "selector": "App.js Routes", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Update outdated regression tests: backend/tests/test_iter31_audit_pwa.py (expects manifest name 'NimbaSoins' and /logo-nimbasoins.svg) and test_iter34_mfa_subscription.py (expects issuer=NimbaSoins) -> should now expect GuiDoc / new icons",
+    "Optional: InstallBanner localStorage key still 'nimbasoins_install_dismissed_at' (internal only, harmless; keep for continuity or rename)",
+    "Optional: add a NotFound catch-all route"
+  ],
+  "critical_code_review_comments": [
+    "/logo-guinee.png and /logo-nimbasoins.svg now return 200 text/html (SPA fallback) — files are deleted, fine",
+    "Footer innerText reads 'gu ı doc' for text extraction; the logo has role=img + aria-label so a11y is OK"
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None. Temporarily switched Turnstile to Cloudflare test keys (backend+frontend .env) and enabled MFA on dr.diallo & secretariat for UI login; both .env files restored to real keys and MFA fields $unset afterwards; services restarted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Rebrand verified. For logged-in UI tests, swap Turnstile to test keys temporarily and set up MFA via API (pyotp) for pro accounts, then restore. Patient route /patient, doctor /medecin, secretary /caisse."
+}

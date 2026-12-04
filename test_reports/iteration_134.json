@@ -1,0 +1,76 @@
+{
+  "summary": "Audit of 2 Dec 2026, batches A and B, on the preview DB (DEMO-ATLA), using cookie tokens from gen_atla_tokens.py. I checked 7 roles at 1272, 768 and 390 px. 16 of 19 checked items work. 3 real defects: (1) Compte rendu step at 1272 px: when a report exists, the bar sits on one line but is wider than its box (scrollWidth 1185 vs clientWidth 1032), so « Attendre les services » and « Terminer » are cut off. When no report exists, the step shows no action bar at all: no Terminer and no ← Contrôle. (2) Secretariat: the « À clôturer » badge (sec-appt-toclose) only exists in the xl table (≥1280 px). Below 1280, including 1272, the Rendez-vous du jour cards do not show it; it only shows in Salle d'attente. (3) consult-gone « Retour au dossier » uses history.back() when history.length>1. With a URL opened directly, it went to about:blank and left the app. B7 is only partly done: new delegation lines are sentences, not « avant → après », and no ×n was visible because the data has no identical consecutive lines. I created one TEST_ walk-in visit for DS-0051 for B6 and deleted it at the end: it had no documents. Its clinic_consults row was deleted too.",
+  "per_role_display": {
+    "Secrétariat (toure) /caisse": "At all 3 widths: KPIs Rendez-vous du jour 1, En salle d'attente 1 « Attente moyenne : 528 min », Encaissé aujourd'hui 0 GNF, Reste à encaisser 0 GNF. sec-filters (Tous, À accueillir, En attente, En consultation, Terminés) wraps inside the box at 390 and 768. Salle d'attente card: Test Test1 with the red « À clôturer » badge, « Arrivé à 0 h 31 · 528 min d'attente ». Rendez-vous du jour list (cards below 1280 px): « 11 h 15 Test Test1 » with no À clôturer badge; at 390 the name is cut to « Test T… ». Horizontal scroll 0.",
+    "Médecin (barry) /medecin": "Votre journée tabs: Tous first, then À recevoir (1), En salle d'attente (1), Terminés (0), at all 3 widths. Patients: Dernière visite column at 1272/768; at 390 the card shows patient-card-last « Dernière visite : … ». Test2 showed « Aujourd'hui » after the B6 visit and « 30 nov. » before it. Parcours de soins: one row per visit with date, status « Terminée » or « Parti avant la fin », and the motif or « Motif non précisé ». Horizontal scroll 0 (the patient file at 768 is now 0).",
+    "Infirmier (bah) /clinique": "Salle de soins: 4 counters at 0; day picker is a native <select> (Aujourd'hui, Hier, …); Transmissions à lire shows « Nouveau soin prescrit — Test Test1 21 h 32 ». Messages: every row has the patient name and visit number; the only « Nouveau soin prescrit » has a name. Activité récente is empty. Horizontal scroll 0.",
+    "Laboratoire (keita) /clinique": "4 counters at 0; tabs Tout, À saisir (0), À valider (0), Rendus aujourd'hui (0). The list is empty: the only request is a « Rendu » from another day, and it is correctly left out of Tout. Horizontal scroll 0.",
+    "Pharmacie (sow) /clinique": "Tiles: À délivrer 1, Délivrées en partie 0, Non délivrées 0, Délivrées aujourd'hui 0. Filters: Tout, À délivrer (1), Délivrées en partie (0), Délivrées (0), Non délivrées (0). Row: Test Test1 · À délivrer · « Ancienne » · « 26 ans · DS-0046 · Dr Alpha Barry · 29 nov. · 21 h 32 · 2 médicaments ». Same at the 3 widths; horizontal scroll 0.",
+    "Directeur (kane) /clinique": "Tableau de bord: 4 counters; dir-money Encaissé aujourd'hui 0 GNF / Reste à encaisser 0 GNF; row Test Test1 · Médecin · « depuis 0 h 31 (8 h 50 min) » · Retard; the line « Cette vue ne montre aucun contenu médical. »; Équipes 5 × « 2 membres · 1 place libre ». Équipe et droits: avatars Dr Kadiatou Soumah « KS » red and Dr Kane « K » amber, so they are distinct. Journal shown. Horizontal scroll 0 at 1272/768/390.",
+    "Administratrice (sylla) /clinique": "Same Tableau de bord but with no dir-money block; the line « aucun contenu médical » is present; seats shown as « 2 membres · 1 place libre ». Horizontal scroll 0."
+  },
+  "checklist": {
+    "A1": "SEEN: 0 orphan ordonnances or comptes rendus (ORD-99998A3B25 is gone). consult-gone « Cette consultation n'est plus disponible » + « Retour au dossier » on /medecin?v=clinic-consult&visit=inexistant and /clinique?v=mes_patients&visit=inexistant at all 3 widths. BUG: the back button goes to about:blank when the URL is opened directly.",
+    "A2": "SEEN: since_hm 00 h 31, minutes 528, late=true; the API rule late == minutes>60 holds on dashboard and coordination; the UI shows « depuis 0 h 31 (8 h 50 min) » + Retard, which is consistent.",
+    "A3": "SEEN: Dernière visite in the table and on the 390 card; Parcours de soins shows the motif or « Motif non précisé ».",
+    "A4": "NOT SEEN: no unclosed visit from yesterday (1 Dec) in the DB.",
+    "A5": "SEEN: quick-login-block is visible on /login in preview (11 buttons). Code: demo.py demo_enabled requires DEMO_MODE=true + local mongodb URL + preview domain in FRONTEND_URL + preview request host + no production domain. That is enough to hide it in production.",
+    "B1": "MOSTLY SEEN: tiles and filters, date, Ancienne badge. Label mismatch: tile « Délivrées aujourd'hui » vs filter « Délivrées ».",
+    "B2": "PARTLY: Tout leaves out the old Rendu (SEEN). No lab request exists, so the date in lab-who could not be seen on screen; the code uses when(created_at). Tube plurals checked through the real tubeTxt function: 4 tubes secs, 2 tubes EDTA, 1 tube fluorure, 1 pot à urines are OK. Minor: « 2 flacons stérile », « 2 lames / goutte épaisse ». API: tabs.tout=1 but total=0.",
+    "B3": "PARTLY: « Nouveau soin prescrit » has a name (SEEN); Activité récente is empty. No undone-care data to check « un seul Soin non réalisé ».",
+    "B4": "SEEN at all 3 widths.",
+    "B5": "PARTLY: Attente moyenne is computed on today's waiting patients (528 min, not formatted as h/min). The À clôturer badge is in Salle d'attente, but missing from Rendez-vous du jour below 1280 px.",
+    "B6": "SEEN: TEST_ walk-in DS-0051 → doctor finishes → timeline-open → consult-readonly, status « Terminée », no editable field, at 1272/768/390 (horizontal scroll 0) → Nouvelle version opens editing → Enregistrer (toast « Consultation enregistrée ») → reopening shows « Version 2 ».",
+    "B7": "PARTLY: avatars are distinct; dir-journal-count only appears when count>1 and none exists now (the API has no identical consecutive lines). Changing a delegation (Gérer les listes off then on, back to its starting state) writes « Dr Kane a retiré « Gérer les listes » à Mme Sylla » / « … a activé … ». That is a sentence, not « avant → après ». Older lines show only the new list.",
+    "B8": "PARTLY: sec-filters wrap at 390/768 (OK); day-tab-tous is first (OK). consult-report-bar is on one line at 1272 but overflows its box, so Terminer is not visible (FAIL).",
+    "Horizontal scroll": "0 on every screen checked at 1272/768/390."
+  },
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/clinic/lab/requests", "issue": "tabs.tout = len(rows), which counts old prete/non_faite requests, while the Tout list leaves them out (tabs.tout=1, total=0). The UI does not show this count today."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ConsultScreen Compte rendu step (report present)", "issue": "At 1272 the bar uses lg:flex-nowrap and has 7 buttons (← Contrôle, Imprimer (dernière version signée), Remettre dans l'espace patient, Nouvelle version, Enregistrer, Attendre les services, Terminer). scrollWidth 1185 > clientWidth 1032, so Attendre les services and Terminer are cut off and Terminer is out of reach.", "selector": "[data-testid=consult-report-bar]", "priority": "HIGH"},
+      {"component": "ConsultScreen Compte rendu step (no report yet)", "issue": "Only « Préparer le brouillon avec l'assistant » and « Rédiger moi-même » show. There is no footer, no Terminer and no ← Contrôle, because the footer is only drawn by ReportTab when a report exists. The doctor has to go back through the stepper to finish.", "selector": "[data-testid=consult-report-bar]", "priority": "HIGH"},
+      {"component": "SecretaryToday Rendez-vous du jour cards (xl:hidden, used below 1280 px, so also at 1272)", "issue": "The card layout (sec-card-*) never shows the À clôturer badge (or the Hier badge); only the xl table has sec-appt-toclose. At 390 the name is cut (« 11 h 15 Test T… ») next to the chips.", "selector": "[data-testid^=sec-card-]", "priority": "MEDIUM"},
+      {"component": "ConsultGone / ClinicConsultReadOnly backTo", "issue": "window.history.length > 1 does not mean the previous page is in the app. When the link is opened directly, « Retour au dossier » went to about:blank. Use location.key !== 'default' from react-router, or always call onExit.", "selector": "[data-testid=consult-gone-back], [data-testid=consult-readonly-back]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "B7 delegation journal", "issue": "The spec asks for « avant → après », but the backend writes « X a activé/retiré « droit » pour/à Y ». Old « Délégation de l'administratrice modifiée » lines list only the new rights.", "affected_selectors": ["[data-testid^=dir-journal-]"]}
+    ],
+    "design_issues": [
+      {"screen": "Secrétariat KPI", "issues": ["« Attente moyenne : 528 min » should be formatted as h/min (e.g. 8 h 48)"]},
+      {"screen": "Pharmacie", "issues": ["Tile « Délivrées aujourd'hui » vs filter « Délivrées »: the labels are not identical"]},
+      {"screen": "Infirmier Messages / Transmissions", "issues": ["Old messages (29-30 Nov) show only the time (« 21 h 32 ») with no date"]},
+      {"screen": "Patient file 390", "issues": ["Identity row: « 12/09/2010 » touches « Non renseigné » (Né(e) le / Sexe columns, no gap)"]},
+      {"screen": "Labo tubes", "issues": ["« 2 flacons stérile » should be « stériles »; « 2 lames / goutte épaisse » reads oddly"]},
+      {"screen": "Infirmier Salle de soins", "issues": ["Day picker is a native <select>, not the shadcn Select"]}
+    ]
+  },
+  "test_report_links": ["/tmp/it134_test_audit.py", "/app/test_reports/pytest/it134_audit.xml"],
+  "action_items": [
+    "consult-report-bar: let it wrap at lg (remove lg:flex-nowrap or put the secondary actions in a menu) so Terminer is always visible at 1272.",
+    "Show the step footer (← Contrôle, Enregistrer, Terminer) on the Compte rendu step even when there is no report.",
+    "SecretaryToday cards (sec-card-*): add the toClose badge (sec-appt-toclose) and the Hier badge, as in the xl table.",
+    "backTo: use react-router location.key !== 'default' (or always onExit) instead of history.length > 1.",
+    "Delegation journal: write « avant → après » (e.g. « Gérer les listes : activé → retiré ») if that is the spec.",
+    "lab_list: compute tabs.tout with the same filter as the Tout list.",
+    "Minor: Attente moyenne in h/min; pharmacy tile and filter labels the same; date on old nurse messages; « flacons stériles »."
+  ],
+  "critical_code_review_comments": [
+    "ConsultScreen.jsx:151: the footer is a render prop passed to ReportTab, so with no report there are no actions; lg:flex-nowrap + whitespace-nowrap on 7 buttons overflows below about 1400 px.",
+    "SecretaryToday.jsx:192-197: the card layout repeats the table row without the badges; extract one shared Name component.",
+    "ClinicConsultReadOnly.jsx:3: history.length is not a reliable test for an in-app page.",
+    "clinic_services.py lab_list: tabs['tout'] = len(rows) does not match the Tout list."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "86% (6/7 pytest)", "frontend": "about 84% (16 of 19 items seen working; 3 defects)"},
+  "seed_data_creation": "One TEST_ walk-in visit, DS-0051, motif TEST_B6 audit, n° 261202-005, id 9a6937f5. It had no prescription or medical report, so I deleted it together with its clinic_consults row. Seed data changes: the delegation switch 'Gérer les listes' was turned off then on again, so it is back to its starting state, but it added 2 audit lines to the director journal (02/12 09 h 29). Tracking numbers 261202-005 used. DS-0046, DS-0051 and DEMO-ATLA kept. Existing visit 54ce0600 (has a CR and an ORD) was only opened in Nouvelle version without saving.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Tokens: python3 /app/tests/gen_atla_tokens.py. Helpers in /tmp: it134_roles.py (all roles × 3 widths, args sec doc nur lab pha dir adm), it134_a.py (A1/A3/A5), it134_walkin.py (create TEST_ walk-in DS-0051), it134_b6.py (doctor starts + report bar), it134_b6b.py VID finish|ro|rbar, it134_b7.py [toggle], it134_cleanup.py [delete], it134_test_audit.py (pytest, read-only). Use wait_until=domcontentloaded (polling breaks networkidle on /clinique). Run with PLAYWRIGHT_BROWSERS_PATH=/pw-browsers. Visit 54ce0600 (Test Test1, 29/11, termine, with a signed CR) is useful for checking consult-report-bar without creating documents. Test Test1 today: visit 8fe0a301, prepare since 00:31.",
+  "rca of the issue": "Report bar: ConsultScreen footer uses lg:flex-nowrap; its content is wider than the column (1032 px) at a 1272 viewport with the sidebar. À clôturer: SecretaryToday shows the table only at xl (1280); the xl:hidden cards never render toClose. Retour: backTo assumes history.length>1 means an in-app page."
+}

@@ -1,0 +1,70 @@
+{
+  "summary": "Iteration 75: tested Retouches 1-5, Partie 4 (sending documents to the patient) and Partie 5 (smart directory search), on both backend and UI. Backend: 23 of 24 pytest checks pass (tests/test_iter75_deliveries_search.py). UI: Playwright at 1440 / 1366 / 360. Verdicts: Retouche 1 OK | Retouche 2 OK | Retouche 3 OK | Retouche 4 OK | Retouche 5 OK (minor risk: the Encaisser button stays active while a payment waits to be sent) | Partie 4 OK with 2 bugs (a late resend drops the compte rendu; the notification link does not open 'Mes documents') | Partie 5 NOT OK on one explicit requirement: the message 'Aucun médecin généraliste à Matam pour l'instant' and the 'Voir les communes voisines' button never appear in the user's own example. Everything else in Partie 5 works.",
+  "verdicts": {
+    "Retouche 1": "OK - yellow test-mode banner shown; Orange Money / MTN MoMo logos on the buttons; phone prefilled and formatted '+224 620 12 34 56'; recap shows '1 mois × 250 000', 'Actif jusqu'au 04/12/2036' (current expiry 04/11/2036 + 30 days; 3 mois gives 02/02/2037) and Total; empty or invalid phone greys out Payer and shows 'Saisissez un numéro Orange Money valide'; with 620000000 the Djomy sandbox refused within about 3 s and plan-pay-failed showed 'Paiement refusé ou solde insuffisant' with Réessayer. The waiting screen (plan-pay-waiting / plan-pay-countdown) was too short-lived to observe.",
+    "Retouche 2": "OK - at 360 px the 3 tabs of cash-subnav stay on one row (same top position), the bar scrolls sideways (scrollWidth 518 > clientWidth 242) and the page does not overflow (360 px). There is a single Exporter dropdown; PDF and xlsx downloads both work (journal_2026-11-07_Dr_TEST_Medecin_Bah.pdf / .xlsx).",
+    "Retouche 3": "OK - the month list shows 'novembre'; the year list shows 2026.",
+    "Retouche 4": "OK - after closing the day, a late cash payment shows kpi-cashed '100 000 GNF · 1 paiement(s) · + 100 000 GNF reporté(s) à la caisse du 08/11' and on the row cash-late 'Reporté à la caisse du 08/11'. 100k cashed + 100k deferred + 100k remaining = 300k billed. GET /api/billing/invoices?date=today returns the deferred invoice (original_date=today, date=tomorrow); the next day's journal is credited.",
+    "Retouche 5": "OK - offline confirm shows 'En attente d'envoi' (cash-pending-<id>); about 5 s after going back online it syncs, the badge disappears and the row turns Réglé.",
+    "Partie 4": "OK with 2 bugs (details under issues).",
+    "Partie 5": "NOT OK - the API is correct and fast (server time 1.4-4 ms, round trip under 100 ms), but the no-result message is hidden in the user's exact example 'médecin généraliste' + Matam."
+  },
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/deliveries/{id}/resend (deliveries._documents)", "issue": "Compte rendu and certificat are matched only by created_at starting with the appointment date (appt['date']). With the appointment date moved 2 days back (simulated date), a resend returned only [receipt, rx] and silently dropped the report (test_07 FAILED). The same happens when the report is written or validated on a later day than the consultation. Prescriptions have the same problem when they lack appointment_id. Fix: link reports to the appointment (appointment_id / consult_ref) or keep the document ids of the original delivery, then take the latest version of each id."},
+      {"endpoint": "GET /api/deliveries/appointment/{id} (secretary)", "issue": "history returns every delivery, including those with the doctor's Ordonnance / Compte rendu. The secretary sees medical document names and 'Renvoyer' buttons that end in 403. Filter history (or hide Renvoyer) for the secretary role."},
+      {"endpoint": "GET /api/search/suggest?q=medecin", "issue": "Also suggests Gynécologue and Pédiatre (+ Médecine interne 0), because their labels contain '(médecin de la femme / des enfants)'. Results stay restricted to the main specialty, so this is acceptable, but consider ranking or matching on the label without its bracketed part."},
+      {"endpoint": "_send audit_log", "issue": "Every send or resend writes an audit_log entry (expected). Note: the test runs left DOCUMENTS_SENT audit entries for TEST-patient."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SmartSearch no-result (Partie 5)", "issue": "'medecin generaliste' + where=Matam: the API returns in_place=0 and neighbors [Dixinn, Matoto, Ratoma], but the UI shows 'Médecins généralistes (1)' with a doctor from Kaloum (not even a neighbor), plus establishments and the emergency hospital. It never shows 'Aucun médecin généraliste à Matam pour l'instant', 'Voir les communes voisines' or 'Voir toutes les spécialités'. Cause: SmartSearch.jsx line 47 shows search-no-results only when there are no emergencies AND no establishments, and for the généraliste search emergencies are always present. Fix: when res.place && res.in_place===0, show the 'Aucun … à {place} pour l'instant' banner with search-neighbors and search-all-specs above the other sections, and label out-of-area doctors ('Autres communes'). Also, 'Voir les communes voisines' only switches to neighbors[0].", "selector": "[data-testid=search-no-results]", "priority": "HIGH"},
+      {"component": "PatientDashboard tabs", "issue": "The 'Nouveau document disponible' notification links to /patient?tab=prescriptions, but PatientDashboard uses <Tabs defaultValue=\"appointments\"> and ignores ?tab, so the patient lands on 'Mes rendez-vous' instead of 'Mes documents'. Read useSearchParams('tab').", "selector": "[data-testid=tab-prescriptions]", "priority": "MEDIUM"},
+      {"component": "CashDesk pending row (Retouche 5)", "issue": "While a payment shows 'En attente d'envoi', the row still says 'À encaisser', 'Reçu 0 GNF', and the Encaisser button stays active. Cashing again would queue a second payment with a new client_ref (double charge). Disable or hide Encaisser and show 'Réglé · en attente d'envoi' while pending.", "selector": "[data-testid^=cash-pay-]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Annuaire 360", "issues": ["The old 'Toutes spécialités / Tous les quartiers' filter card is still shown under the new smart search: two search systems, which is confusing"]},
+      {"screen": "Admin > Annuaire et recherche", "issues": ["No column headers for the synonyms column and the 'valeurs des fiches' column; long labels are cut off ('Gynécologue (médeci')"]},
+      {"screen": "Caisse 360", "issues": ["The tab bar cuts off 'Journal de…' without a fade or scroll hint; the Exporter button shows only an icon (acceptable)"]},
+      {"screen": "Secretary receipt -> send dialog", "issues": ["The send dialog opens on top of the receipt dialog and the receipt stays visible behind it (two stacked overlays)"]}
+    ]
+  },
+  "passed_checks": [
+    "Deliveries GET: rx v1, report v1 and receipt listed; portal available; email available for the TEST patient; whatsapp/sms unavailable with 'Non activé'. Non-completed appointment 409, doctor2 403, patient 403",
+    "Deliveries POST: notification 'Nouveau document disponible' without medical content; patient_documents created; history updated; no token or code in the response; whatsapp 400",
+    "Resend after report v2: the resend sends 'Compte rendu (v2)' (latest version)",
+    "Secretary: receipt only; rx 403; resend of the doctor's delivery 403; UI 'Envoyer le reçu au patient' shows only send-doc-receipt",
+    "Patient: /mine lists the docs and /doc/{type}/{ref} returns the payload for each; another user gets 404; the Mes documents tab shows received-documents with working PDF downloads",
+    "Shared link /d/:token: correct code returns 3 docs and the PDF downloads; wrong code gives 400 five times, then 429; bad token 410",
+    "Doctor home: 'Terminé à HH:MM' and 'Voir / Envoyer'; send-dialog checkboxes, channels, 'Envoyer 2 documents' / '3 documents'; history 'Envoyé par e-mail le 07/11 à 01:24 · envoyé'; Renvoyer adds an entry; the agenda card has 'Envoyer au patient'; PatientHistory has the button (code review)",
+    "Search API: gyneco -> only Gynécologue; mal de dents -> Dentiste; urgence -> Urgences; generalist / pediatr / dentist / GYNÉCO typo and case insensitive; 'pediatre ratoma' -> place Ratoma; place typo 'ratma' -> Ratoma; the doctor section holds only the main specialty; urgences returns no doctors and the emergency list",
+    "Search admin: non-admin roles get 403; admin GET specialties (13) and clinics; PUT a synonym ('quenottes' -> Dentiste suggestion), then restored; clinic 404/422 validation",
+    "Search UI: suggestions grouped SPÉCIALITÉS / PRATICIENS / ÉTABLISSEMENTS with counts and the typed letters in bold; ArrowDown+Enter picks 'Médecin généraliste'; results sections with counters; emergency card has a 4px red left border; place suggestions with Autour de moi; 'mal de dents' gives 'Aucun dentiste pour l'instant' + 'Voir toutes les spécialités'; no overflow at 360"
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter75_deliveries_search.py", "/app/backend/tests/iter75_ui_seed.py", "/app/test_reports/pytest/iter75.xml"],
+  "action_items": [
+    "HIGH: SmartSearch - show the 'Aucun {spécialité} à {commune} pour l'instant' banner with search-neighbors and search-all-specs whenever place is set and in_place===0, even when establishments or emergencies exist; separate doctors from other communes",
+    "MEDIUM: deliveries._documents - stop matching report/certificat (and rx without appointment_id) by created_at day; link them to the appointment so that later resends keep every document",
+    "MEDIUM: PatientDashboard - honour ?tab=prescriptions so the notification link opens 'Mes documents'",
+    "MEDIUM: CashDesk - while a payment waits to be sent, disable Encaisser and show a 'Réglé / en attente d'envoi' state",
+    "LOW: hide medical deliveries and the Renvoyer button from the secretary in send history",
+    "LOW: remove or merge the old directory filters under the smart search; add column headers in AdminDirectory"
+  ],
+  "critical_code_review_comments": [
+    "deliveries._documents: when two consultations happen the same day, the day regex on prescriptions.created_at can attach an rx from another consultation of the same patient",
+    "deliveries.resend reuses the old channels; if the patient later loses their e-mail, the resend fails with 400 'Canal indisponible' instead of skipping that channel",
+    "search._data caches per process for 60 s; with several workers, an admin PUT only clears the cache of one worker (other workers keep stale synonyms for up to 60 s)",
+    "search: doctors outside the chosen commune and its neighbors are still returned without any flag; the UI cannot tell them apart"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter75_deliveries_search.py", "/app/backend/tests/iter75_ui_seed.py"],
+  "success_rate": {"backend": "96% (23/24)", "frontend": "88%"},
+  "seed_data_creation": "Only TEST_iter75* appointments, invoices, receipts, consultations, rx, reports, deliveries, notifications, patient_documents, TEST-doctor journals for 07/11 and 08/11, one FAILED subscription payment, and a temporary phone on TEST-doctor. All removed afterwards (verified: 0 left, journals [], phone unset). Admin specialties PUT round-trip restored with $unset (no override left).",
+  "test_credentials": "JWT minted via create_access_token for the TEST accounts (doctor, doctor2, secretary, patient) and, for admin GET/PUT round-trip checks only, for the seeded admin; no passwords changed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run REACT_APP_BACKEND_URL=... pytest tests/test_iter75_deliveries_search.py -n 0 (test_07 is expected to fail until the _documents fix). UI seed: python tests/iter75_ui_seed.py setup|cleanup (writes /tmp/iter75_state.json with tokens and appointment ids: done/late/offline). Secretary caisse URL is /caisse?tab=caisse. Server date is 2026-11-07 UTC. Djomy sandbox refuses within about 3 s, so the waiting screen is hard to capture.",
+  "rca of the issue": "Partie 5 no-result: SmartSearch.jsx:47 uses `!total || (place && specialty && in_place===0 && !emergencies.length && !establishments.length)`. For 'généraliste', the backend always adds the emergencies (chosen id == 'generaliste') and establishments, so the condition is never true. Late resend: deliveries.py:61 filters medical_reports by created_at regex ^{appt.date}."
+}

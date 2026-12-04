@@ -1,0 +1,33 @@
+{
+  "summary": "Retest of the iteration_36 fixes. Backend: the new test_iter37_phase1_fixes.py passes 8 of 9 tests, and the test_iter36_phase1.py regression passes 23 of 23. Both suites must run with -n0: pytest.ini enables xdist, and running in parallel makes the shared-state tests collide. Verified fixes: PATCH /api/auth/me with only {name} keeps phone, birth_date and notify_channel (exclude_unset). Reactivating a doctor sets the doctor status to 'ACTIVE' and the user account to ACTIVE. A REVOKED user stays REVOKED through suspend and reactivate, and is still blocked (403). A suspended user is blocked (403). The directory list and the KYB console now hide a doctor whose only free slot already passed today, and KYB 'missing' contains 'créneaux'. One remaining bug: GET /api/doctors/{id} still returns 200 for that doctor. Frontend: at 390px, DoctorProfile has scrollWidth 390 logged in and logged out; the date picker scrolls inside itself (clientWidth 308, scrollWidth 1919, scrollLeft works, window.scrollX stays 0). Desktop shows 1920 with no overflow. Logged-out header at 390px: header-register-btn is icon-only (x=334, width 40) and the directory scrollWidth is 390. Review on a COMPLETED appointment loaded after 5 clicks on 'Voir plus': after submit the details panel stays on that appointment, appt-reviewed is visible, the list keeps its 29 cards, and the profile shows 4,0.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/doctors/{doctor_id} (routers/doctors.py line 116)", "issue": "find_one({**(await _public_query()), 'id': doctor_id}) overwrites the 'id': {'$in': with_slots} condition from _public_query. The slot requirement is therefore lost on the detail endpoint. A verified, complete doctor with no future slot, or only slots that passed earlier today, is hidden from the list but GET /api/doctors/{id} returns 200. Reproduced with a TEST doctor with no slots: 200, and not in the list. Fix: q = await _public_query(); q['id'] = {'$in': [doctor_id]} if doctor_id in q['id']['$in'] else '__none__', or use {'$and': [q, {'id': doctor_id}]}."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Header (logged out, mobile)", "issues": ["header-register-btn is icon-only on mobile and has no aria-label (aria-label=None). Add aria-label='Inscription' for screen readers."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter37_phase1_fixes.py", "/app/backend/tests/_ui_iter37.py", "/app/backend/tests/test_iter36_phase1.py", "/app/test_reports/pytest/pytest_iter37.xml"],
+  "action_items": [
+    "Fix GET /api/doctors/{id}: the 'id' key overwrites the with_slots $in filter from _public_query, so doctors with no upcoming slot can still be opened by direct URL",
+    "Optional: add aria-label to the icon-only header-register-btn"
+  ],
+  "critical_code_review_comments": [
+    "doctors.py get_doctor: dict merge overrides the query key 'id' (see the minor backend issue)",
+    "future_slot_doctor_ids has no 14-day limit, while upcoming_free_slots shows only the next 14 slot days. They agree for any doctor that has future slots, so this is acceptable, but keep the two definitions in one helper",
+    "pytest.ini adds '-n auto --dist loadscope'. The iter36 and iter37 suites share demo accounts (dr.diallo, patient), so running them together in parallel gives false failures. Run them with -n0, or mark them xdist_group"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter37_phase1_fixes.py", "/app/backend/tests/_ui_iter37.py"],
+  "success_rate": {"backend": "97% (31/32; 1 failure = get_doctor slot filter)", "frontend": "100%"},
+  "seed_data_creation": "Created temporarily and removed: admin test_iter37_admin, TEST_ doctors and slots, appointment TEST_iter37_old_completed (2020-01-02, COMPLETED) and its review. Patient profile restored (name, phone, birth_date; notify_channel unset). dr.diallo MFA and account_status unset, Mariama doctor status restored. 0 reviews left, Mariama rating reset.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use JWT cookie injection (access_token cookie on the preview domain) because Turnstile is real. Run pytest with -n0. Setup and teardown for the UI test: python /app/backend/tests/_ui_iter37.py setup|teardown. The server date is 2026-10-29. The patient has 29 past appointments and PAGE=5, so the 2020 test appointment needs 5 clicks on 'Voir plus'. After the get_doctor fix, the iter37 TestElapsedSlots test should pass.",
+  "rca of the issue": "get_doctor builds the query as {**public_query, 'id': doctor_id}. Python dict merge replaces public_query['id'] = {'$in': with_slots} with the plain id, so the 'has an upcoming slot' rule is skipped on the detail endpoint only. Reproduce: add a verified, complete doctor with no slots; GET /api/doctors/{id} returns 200 while it is missing from GET /api/doctors."
+}

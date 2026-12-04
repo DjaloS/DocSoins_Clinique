@@ -1,0 +1,18 @@
+{
+  "summary": "Frontend-only retest of the final DocSoins landing page at 1440px and 360px, plus /annuaire, /medecin/:id and /conditions-utilisation, all logged out. All requested checks passed. Hero: background is linear-gradient(#EEF3FC to white). The badge reads 'Réservation gratuite pour les patients' on #FFF4DC. The h1 colours are rgb(11,58,92) and rgb(31,95,209). The subtitle mentions only e-mail. The Rechercher button is #1F5FD1. 'Recherches courantes', 'Rappel envoyé' and 'urgence' do not appear on the landing page. hero-common* and hero-reminder-card do not exist. hero-photo: mask none, border-radius 0, box-shadow none, border 0, height exactly 500px at 1440px, bottom aligned with the hero bottom (629=629), naturalWidth 834. At 360px the photo is full width (360px) and sits below the search bar. At 360px, scrollWidth is 360 and nothing overflows. The Orange Money (121), MTN MoMo (117) and PayCard (119) logos load. The 4 payment cards sit on one row at 360px, with badges Disponible/Bientôt/Bientôt/Bientôt. There are 10 spec tiles: 5 columns on desktop, 2 on mobile, on a #F4F6F8 background, linking to the filtered /annuaire. Clicking one goes to ?specialty=Médecine Générale. The 7 commune pills have yellow dots (rgb 242,165,22) and navigate to ?district=. The how-it-works tabs switch and switch back; how-join appears on the médecin tab. The doctors band includes 'Ordonnances signées'. Final CTA search 'pédiatre' goes to ?specialty=Pédiatrie. The sticky 'Prendre rendez-vous' bar is hidden at the top and visible after scrolling past the hero. Footer: no 'Spécialités'; only the company and doctors columns show (popular is hidden because there is no data). On mobile the columns start collapsed and open on tap. public-footer is present on /annuaire, /medecin/:id and /conditions-utilisation. The conditions page contains 'DocSoins n'est pas un service d'urgence.' No green computed colours on the landing page, and no page errors. The asset guard pytest passes 16/16.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_assets_guard.py"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Layout.jsx header-register-btn still uses green classes text-[#0A6E4F] hover:bg-[#E6F4EE]. These do not render on /annuaire when logged out (the computed colour there was blue), but they remain in authenticated or legacy layout paths",
+    "PublicFooter.jsx collapses the mobile columns with a mount-only DOM mutation (removeAttribute open). A footer-popular column that renders later, after the fetch, will start expanded on mobile",
+    "The desktop hero photo has a hard vertical left edge, where the patient's arm/body is cropped by the image bounds. This is acceptable, but a soft left fade is not possible without a mask, which the spec forbids"
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (asset guard 16/16)", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Preview state: /api/doctors has 0 visible doctors, so available-doctors is hidden. popular-searches is empty, so footer-popular is hidden. Only CASH payments are active. Never touch frontend/public/logos or /app/assets-backup. Do not deploy."
+}

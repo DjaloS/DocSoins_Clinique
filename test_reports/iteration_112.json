@@ -1,0 +1,33 @@
+{
+  "summary": "Tested Lot 4 part A. Backend: tests/test_cabinet_isolation.py passes (1/1). New tests/test_iter112_lot4_security.py passes (4/4) on the public URL. The doctor dr.diallo staff-books a TEST appointment for Aissatou, reminds (200 sent), and sets the status to ARRIVED then CONFIRMED. The secretary sees it in GET /appointments/doctor, reminds (200), changes the status and staff-cancels it (200, CANCELLED stored). The admin is refused with 403 by _staff_appt; this was checked by calling the function directly, so no admin session was created. update_status, remind and staff_book only accept doctor and secretary. iter111 regression: 10/10. Frontend: the Agenda Jour view works at 1440 and 390. It shows the title 'Jeudi 19 novembre', arrows, the 'Aujourd'hui' button and the right rows: 8 h 30 Aissatou grey (COMPLETED), 9 h 00 and 9 h 30 yellow (ARRIVED), 16 h 00 and 16 h 30 blue (CONFIRMED), free slots '+ Ajouter un rendez-vous'. A free slot opens Nouveau RDV with that slot and Aujourd'hui preselected. Menus: CONFIRMED shows Ouvrir la fiche / Marquer arrivé / Démarrer / Envoyer un rappel / Déplacer / Annuler. ARRIVED shows Ouvrir la fiche / Démarrer. COMPLETED shows Ouvrir la fiche / Envoyer au patient. Remind and Marquer arrivé work: the bar turns yellow and the waiting room count goes up. Ouvrir la fiche opens the patient file. Prev, next and Aujourd'hui work. The old upcoming/past lists are gone. 390 defaults to Jour with no horizontal overflow. Patient file at 390: the 'Consultation' button is on one line with no overflow. Today KPIs at 390: icon boxes 28x28, labels on one line. The prescription PDF calls doctorHeader(..., false), so no ONMG number. Remaining issues: hours still show as 08:30 in Caisse > Encaissements (CashDesk) and in the Messages patient card ('RDV 16:30'); the day menu stays open after an action.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CashDesk (Caisse > Encaissements list, payment dialog, receipt)", "issue": "Hours still in 08:30 / 09:00 format: row.time = a.start_time is used raw at CashDesk.jsx lines 45, 86, 103 and 159.", "selector": "[data-testid=cash-subnav-caisse]", "priority": "MEDIUM"},
+      {"component": "MessagesView patient card", "issue": "The card shows 'RDV 16:30': patient_card.time is raw start_time (MessagesView.jsx:35). The card picker also shows the raw a.start_time (line 89). Message timestamps already show '2 h 42' correctly.", "selector": "[data-testid=msg-card-picker]", "priority": "MEDIUM"},
+      {"component": "DayList ApptMenu", "issue": "The popover stays open after 'Envoyer un rappel' or 'Marquer arrivé'. After 'Marquer arrivé' it re-renders with only Ouvrir la fiche / Démarrer. It should close on action (use a controlled Popover open state).", "selector": "[data-testid^=day-menu-]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Agenda Jour at 390", "issues": ["The prev / Aujourd'hui / next controls wrap to a second line under the date title and leave the left side empty. Acceptable but could sit on one line."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter112_lot4_security.py", "/app/backend/tests/test_cabinet_isolation.py", "/app/test_reports/pytest/pytest_iter112.xml"],
+  "action_items": [
+    "Use hFmt for row.time in CashDesk.jsx (Encaissements list, payment and receipt dialogs)",
+    "Use hFmt for patient_card.time and the card picker start_time in MessagesView.jsx",
+    "Close the DayList appointment popover after an action"
+  ],
+  "critical_code_review_comments": [
+    "DoctorDashboard.jsx lines 120-121: upcomingAppts and pastAppts (and the isUpcomingAppt import) are now dead code since the lists were removed.",
+    "test_cabinet_isolation.py uses a module-level event loop. It fails with 'attached to a different loop' when run in the same pytest session as another file that uses its own loop with motor. Run it alone, or switch to a shared conftest loop.",
+    "update_status still accepts any transition, for example COMPLETED -> CONFIRMED. The cabinet check is in place, but there is no state-machine validation (pre-existing).",
+    "In the DayList ARRIVED menu, Déplacer and Annuler are hidden because StaffApptActions only runs for PENDING and CONFIRMED. This matches the backend _staff_appt rule."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter112_lot4_security.py"],
+  "success_rate": {"backend": "100%", "frontend": "90%"},
+  "seed_data_creation": "Created and deleted 2 TEST appointments for Aissatou (reason TEST_iter112 / TEST_iter112_ui) and freed their slots (the UI one used slot 1ed49e09 at 15 h 30 today). Side effect: 3 reminder e-mails were sent to the demo patient Aissatou. DEMO_L2 data is unchanged.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run each file in its own pytest process: cd /app/backend && pytest tests/test_iter112_lot4_security.py -p no:xdist -o addopts='' ; then the same command for tests/test_cabinet_isolation.py. Log in with page.request.post(BASE+'/api/auth/login'). Day view testids: agenda-mode-day, agenda-day-title/prev/next/today, day-appt-{id}, day-free-{slotId}, day-menu-{id}, day-menu-file/arrived/start/remind/send. Admin has no password: test admin refusal in-process with _staff_appt. Parts B to F are not implemented."
+}

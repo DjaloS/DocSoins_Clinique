@@ -1,0 +1,17 @@
+{
+  "summary": "Iteration 91: targeted retest of the 3 bugs from iteration 90. All 3 are fixed. Backend: 11/11 pytest passing (tests/test_iter91_retest.py). UI (Playwright, test secretary session plus the /rdv/{token} page) passes. Bug 1: as the secretary, GET /api/care/consent-state returns 200 with {has_record, has_access, show} and no default_checked. It returns 400 when no patient is given, and 403/404 for another practice's doctor. The other /api/care routes (/shares, /access-log) and /api/records/{id} still return 403 for the secretary, and neighbouring paths (/consent-state/x, /consent-stateX) are not opened up. In the UI, the oral-consent-checkbox appears in StaffBookingDialog and the walkin-oral block (unchecked box, submit disabled) appears in WalkInDialog for a patient who has a record but whose doctor has no access. Bug 2: the confirmation notification after /book and after /staff-book links to /rdv/{token}. The sha256 of that token matches appointments.manage_token_hash, and the token does not leak into the API response or the database. The link opens ManageAppointment with the title 'Votre rendez-vous'. Cancelling there works: status CANCELLED, cancelled_by=patient_sms, slot freed. Bug 3: DELETE /api/care/shares/{doctor_id} marks the pending consent applied=true + withdrawn_at. This works after a share and also when only a pending consent exists. On day D the doctor gets access=limited. A new appointment with a new consent re-opens access normally (full, basis appointment, a single 'Accès complet ouvert' log entry with basis appointment).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iter91_retest.py", "/app/test_reports/pytest/iter91.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "care.unshare: a consent still pending (no active share) is withdrawn silently, with no record_access_log entry and no notification (r1/r2 modified_count = 0). Acceptable, but the patient will not see this withdrawal in their access history.",
+    "The minor issues from iteration 90 were not retested (out of scope): duplicate open_access when the share is already active, cancel reason not passed on to the practice, 422 on staff-cancel without reason, schedules._day_slots fragile without closed_dates."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter91_retest.py"],
+  "success_rate": {"backend": "100% (11/11)", "frontend": "100% (StaffBookingDialog, WalkInDialog, ManageAppointment)"},
+  "seed_data_creation": "Ran tests/iter90_seed.py setup (TEST-iter90-* data, @docsoins.local e-mails), then cleanup: everything was deleted (users 12, doctors, 406 slots, appointments, record_shares, record_access_log, consultations, notifications, email_log, patient_lookups, subscriptions, secretariat_options) plus 3 admin_audit_logs entries from the test secretary. Final check: 0 records left. No admin session, demo accounts untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Secretary route is /caisse (not /secretariat). FindPatient 'Mes patients' only finds patients who have an appointment with the practice (use TEST-Iter90 walkin/cancel/oral after booking). Run: python tests/iter90_seed.py setup && pytest tests/test_iter91_retest.py -n 0 && python tests/iter90_seed.py cleanup (and delete admin_audit_logs for the test secretary)."
+}

@@ -1,0 +1,52 @@
+{
+  "summary": "Iteration 90: I tested consent to record access at booking time (online, oral, walk-in) and cancellations (patient, practice, /rdv/{token} link), end to end in the backend and the UI. Backend pytest: 18/20 passing, 2 real bugs. UI (Playwright, cookie sessions): the online booking consent checkbox works in all 4 cases, and the doctor's oral consent works in both StaffBookingDialog and WalkInDialog. Also working: the consultation banner (appointment and oral), the patient-history-note, the agenda showing cancelled appointments struck through with the reason, the staff-cancel-dialog, patient cancellation with a reason, ManageAppointment cancellation, Qui peut voir mon dossier / Historique des accès, and the refund_deadline_hours setting. Blocking bug: for the secretary, the oral consent checkbox (StaffBookingDialog) and the walkin-oral block never appear, because GET /api/care/consent-state returns 403. Data created with TEST-iter90-* has been fully deleted.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/care/consent-state (secretary role)", "issue": "403 'Accès réservé au médecin...'. The get_current_user middleware (auth.py l.123) blocks every path starting with /api/care for the secretary, even though the route allows require_roles('secretary'). As a result the oral-consent checkbox never shows in StaffBookingDialog or WalkInDialog for the secretary (useConsentState swallows the error and sets st=null). The staff-book oral_consent and POST /api/walkin/oral APIs do work for the secretary. Suggested fix: exempt '/api/care/consent-state' in the MEDICAL_PREFIXES check (the endpoint returns no medical content).", "priority": "CRITICAL"},
+      {"endpoint": "POST /api/appointments/book and /staff-book: confirmation e-mail/notification", "issue": "The /rdv/{token} link is never sent. book() calls background.add_task(_notify, appt, ...) and then runs appt.pop('_manage_token') on the SAME dict (_clean returns the same object). When the background task runs, _patient_sms no longer finds the token and falls back to link=/patient ('Voir mes rendez-vous'). Confirmed: every 'Votre rendez-vous' notification has link=.../patient. Fix: pass a copy (dict(appt)) to add_task, or pop from a copy of the response.", "priority": "HIGH"},
+      {"endpoint": "consent.apply_consents / DELETE /api/care/shares/{doctor_id}", "issue": "A patient who books with consent and then withdraws access (Qui peut voir mon dossier) before the appointment day gets full access re-opened automatically on day D: record_consent.applied is still false, so apply_consents calls open_access again. Reproduced: book with consent, POST share, DELETE share, appointment date = today, doctor GET /api/records → access=full, basis=appointment. Fix: in unshare, mark pending consents for this doctor (record_consent.withdrawn=true / applied=true), or have apply_consents ignore any consent dated before record_shares.revoked_at.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "apply_consents", "issue": "If access is already active (e.g. a walk-in oral consent, then the appointment with consent arrives), open_access still runs on day D: duplicate 'Accès complet ouvert' entry in record_access_log and a second e-mail. Skip open_access when the share is already active."},
+      {"endpoint": "cancelled_by_patient", "issue": "The notification/e-mail to the doctor and secretary does not include the optional reason the patient gave (cancel_reason is stored but not passed on)."},
+      {"endpoint": "POST /api/appointments/{id}/staff-cancel", "issue": "A body with no 'reason' field returns 422 (Pydantic) instead of 400 with the French message; reason='' or a value outside the list correctly returns 400."},
+      {"endpoint": "routers/schedules._day_slots", "issue": "Uses schedule['closed_dates'] and the list format [[a,b]] without .get(): GET /api/followup/manage/{token} returns 500 KeyError if a doctor's schedule has no closed_dates. My seed caused it (schedule with the wrong shape), but the code is fragile."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "StaffBookingDialog / WalkInDialog (secretary)", "issue": "Oral-consent checkbox missing (consequence of the 403 on consent-state)", "selector": "[data-testid=oral-consent-checkbox], [data-testid=walkin-oral]", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Booking confirmation e-mail", "issue": "Link 'Voir mes rendez-vous' (/patient) instead of 'Gérer ou annuler mon rendez-vous' (/rdv/{token})", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "ManageAppointment /rdv/{token}", "issues": ["The title always says 'Rendez-vous de contrôle', even though the token is now created for every booking; a generic title is needed", "The code comment mentions SMS"]},
+      {"screen": "DoctorProfile and StaffBookingDialog slot grid", "issues": ["The selected slot is barely distinguishable (light blue background, faded text), weak visual feedback"]},
+      {"screen": "WalkInDialog", "issues": ["Text says 'code envoyé par SMS', while the oral-consent checkbox says 'Le code par e-mail reste possible': inconsistent wording"]},
+      {"screen": "Doctor Today view (TodayView)", "issues": ["Cancelled appointments show only the 'Annulé' badge with no reason (the reason appears only in Agenda/AgendaCard)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter90_consent_cancel.py", "/app/backend/tests/iter90_seed.py", "/app/test_reports/pytest/iter90.xml"],
+  "action_items": [
+    "auth.py: allow the secretary to call /api/care/consent-state (exemption in the MEDICAL_PREFIXES check)",
+    "appointments.book/staff_book: do not pop _manage_token from the dict passed to the background task (send a copy), so the e-mail contains /rdv/{token}",
+    "Withdrawing access (DELETE /api/care/shares) must cancel pending record_consent entries for this doctor, so nothing re-opens on day D",
+    "apply_consents: do not re-open (log + e-mail) when the share is already active",
+    "Optional: pass the patient's reason to cancelled_by_patient; generic title on ManageAppointment; visible selected state on slots"
+  ],
+  "critical_code_review_comments": [
+    "routers/appointments.py: _clean() mutates and returns the same dict; any later pop affects the background tasks",
+    "consent.consent_state: default_checked = not (sh and not active) → correct. But a consent stored on a future appointment survives withdrawal (see the bug above)",
+    "routers/care.py consent-state: the secretary path is unreachable because of the middleware; dead code until the exemption is added",
+    "routers/followup.manage_cancel: calls cancelled_by_patient synchronously (not in the background), unlike /cancel; OK, but inconsistent",
+    "schedules._day_slots: direct access to schedule['closed_dates'] / ['duration']; prefer .get with defaults"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter90_consent_cancel.py", "/app/backend/tests/iter90_seed.py"],
+  "success_rate": {"backend": "85% (17/20; 3 real bugs: secretary consent-state 403, missing /rdv link, re-opening after withdrawal)", "frontend": "90% (everything verified works except the secretary's oral consent)"},
+  "seed_data_creation": "tests/iter90_seed.py setup/cleanup: doctor TEST-iter90-doc (public, clinic TEST-iter90-clinic), secretary, 10 TEST-Iter90 patients (@docsoins.local e-mails, so no real e-mail is sent), fictitious consultations, record_shares, slots. Everything was deleted at the end (users, doctors, slots incl. generated ones, appointments, consultations, record_shares, record_access_log, notifications, email_log by to_hash, patient_lookups, subscriptions, secretariat_options), plus the 5 admin_audit_logs entries (PATIENT_SEARCH/SEARCH_LIMIT) created by the test secretary. No admin session.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python tests/iter90_seed.py setup && REACT_APP_BACKEND_URL=... python -m pytest tests/test_iter90_consent_cancel.py -n 0, then python tests/iter90_seed.py cleanup. Today's slots are generated at now+10 min (do not run close to midnight UTC). The tests use cookies (access_token) generated by create_access_token. In the UI, hide [data-testid=email-prompt] (.local accounts have no e-mail). The phone lookup is limited to 20/h per user: the seed inserts patient_lookups (needed for staff-book/can_book), so use 'Mes patients' (find-patient-name) in the UI.",
+  "rca of the issue": "1) Secretary 403: auth.get_current_user rejects role secretary for any path starting with /api/care (MEDICAL_PREFIXES), before the route's require_roles. 2) Missing /rdv link: book() pops _manage_token from the same object passed to BackgroundTasks; the task runs after the response, so the token is already gone. 3) Re-opening after withdrawal: unshare only deactivates record_shares; appointment.record_consent stays applied!=true, and apply_consents (called by care_basis) re-opens access when appointment.date <= today."
+}

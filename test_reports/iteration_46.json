@@ -1,0 +1,38 @@
+{
+  "summary": "Frontend test of DocSoins doctor space Part 1 (nav + Aujourd'hui) on desktop 1920 and mobile 390, using a JWT cookie for dr.diallo. Seeded 4 TEST_ appointments in Mongo for today (CONFIRMED 23:00, ARRIVED 22:30, COMPLETED 08:00, CANCELLED 09:00). No slots were used and no emails were sent. Results: /medecin opens the Today view. The side nav has the 6 items, with bg #0B3A5C, active item #1F5FD1 and a yellow #F2A516 badge showing 2 (CONFIRMED + ARRIVED). The old tab-agenda / tab-doctor-dmp tabs, the low-bandwidth-banner and the subtitle are gone. Each nav item switches content correctly: agenda list, patient-search-input, Caisse panel, doctor-stats, and cabinet with Signature, Mes horaires and the 4 cabinet links. Greeting, both buttons and all 4 KPIs render. subscription-card shows 'ESSAI · actif, 6 jour(s) restant(s)', which matches the API. todo-card does not ask for a signature, because one exists. Each status shows the right row button. 'Marquer arrivé' sends PATCH /api/appointments/{id}/status, 'En salle d'attente' goes from 1 to 2, the row button becomes 'Commencer', and the badge stays at 2 as expected. 'Commencer' and next-patient-start both open ?v=patients with the patient and the linked appointment. On mobile the bottom nav shows the 5 items, the sidebar is hidden, Plus opens Mon cabinet, and there is no horizontal overflow. No console errors. 3 functional issues found (below). All 4 TEST_ appointments were deleted afterwards.",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "PATCH /api/appointments/{id}/status", "issue": "Never sets arrived_at when status becomes ARRIVED, and no other code writes arrived_at. So the KPI 'attente moyenne' always shows '—'."}
+  ]},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "TodayView RowAction COMPLETED", "issue": "'Voir le compte rendu' calls onOpen(a, '7'), but DoctorDashboard.openDossier(a) ignores the 2nd argument. The consultation opens on step 1 Résumé instead of 7 Compte rendu, and links to the patient's current ARRIVED appointment instead of the completed one.", "selector": "[data-testid^=today-report-]", "priority": "MEDIUM"},
+      {"component": "Mobile navigation", "issue": "Statistiques cannot be reached on mobile. Plus goes to ?v=cabinet, and Mon cabinet has no link to Statistiques.", "selector": "[data-testid=bottom-nav-plus]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "KPI En salle d'attente", "issue": "The average wait is always '—' (arrived_at is never stored; see backend minor).", "affected_selectors": ["[data-testid=kpi-waiting]"]}
+    ],
+    "design_issues": [
+      {"screen": "Today mobile 390", "issues": ["The appointment rows wrap unevenly. Sometimes the status badge sits next to the name and the button wraps alone on the next line; other times the badge and button wrap together. The layout is inconsistent.", "The bottom nav 'Aujourd'hui' item has no count badge, unlike the desktop sidebar (optional)."]},
+      {"screen": "Agenda / Stats", "issues": ["The Agenda 'Nouveau rendez-vous' button and the Stats period buttons still use the old green #0A6E4F, while Today uses #1F5FD1. Inconsistent."]},
+      {"screen": "Mon cabinet > Mes horaires", "issues": ["'Dates fermées' uses the browser's native date input (jj/mm/aaaa) instead of the shadcn calendar. This is pre-existing."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/seed_today_test.py"],
+  "action_items": [
+    "Make openDossier accept a step argument (or open the report directly) so 'Voir le compte rendu' goes to step 7 for that completed appointment",
+    "Set arrived_at (now, UTC ISO) in PATCH /appointments/{id}/status when status == ARRIVED, so the average wait is computed",
+    "Add Statistiques to Mon cabinet (or to a Plus menu) so it can be reached on mobile",
+    "Optional: give the Today appointment rows a consistent layout on mobile; use #1F5FD1 for the Agenda/Stats primary buttons"
+  ],
+  "critical_code_review_comments": [
+    "TodayView and DoctorDashboard compute 'today' with new Date().toISOString() (UTC). This is fine for Guinea (UTC+0), but the date is wrong near midnight for users in other timezones.",
+    "useTodayData loads the cash total once per doctorId and does not refresh after an encaissement or after onChanged.",
+    "DoctorDashboard imports unused icons/components (CalendarDays, Stethoscope, BarChart3, PenLine, Clock, Link usage aside); lint cleanup."
+  ],
+  "updated_files": ["/app/backend/tests/seed_today_test.py (new helper: token/seed/list/clean)"],
+  "success_rate": {"backend": "n/a (frontend only)", "frontend": "90%"},
+  "seed_data_creation": "4 TEST_ appointments inserted directly in Mongo (test_marker='TEST_', fake slot_ids TEST_slot_*). All were deleted. No slots, notifications or email_log rows were created.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use `python /app/backend/tests/seed_today_test.py token > /tmp/tok.txt` to mint the doctor JWT. Use `seed` / `list` / `clean` to manage the TEST_ appointments for today (they use the patient@keneya.gn id, so the consultation header shows 'Aboubacar Sylla'). The doctor has a signature and an ESSAI subscription (6 days left). The 5 consultations with appointment_id 'test-<uuid>' predate this iteration and were not touched."
+}

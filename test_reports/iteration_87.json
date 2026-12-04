@@ -1,0 +1,36 @@
+{
+  "summary": "Checked that ADMIN_PASSWORD was removed. 1) grep -rn ADMIN_PASSWORD /app/backend --include=*.py returns nothing; creds.py no longer has it; the 4 old scripts are gone. 2) The backend started on temporary port 8099 with ADMIN_PASSWORD removed from the environment and from dotenv loading: startup and seed finished, GET /api/ returned 200, GET /api/config returned 200, no KeyError. The server was then stopped. 3) Admin login: /admin/connexion loads (email, password, Turnstile, setup-link resend) with no JS error. One POST to /api/auth/admin/setup-link for the admin and one for an unknown email both returned 200 with the same generic message. No link was clicked. 4) A raw POST to /api/auth/login on the preview returns 400 'Vérification anti-bot requise' (Turnstile) before the password is checked, so the 401 path could not be reached over HTTP. It was checked in-process instead: ASGI client, ADMIN_PASSWORD absent, Turnstile stubbed. Login with ADMIN_EMAIL and a random wrong password returned 401 'E-mail ou mot de passe incorrect' with no cookies (admin password_hash is None and verify_password returns False, no 500). The one login_attempt row this created was deleted. 5) Quick-login Médecin goes to /medecin, Secrétariat to /caisse, Patient to /patient (all 200). /annuaire shows « Aucun médecin pour l'instant. ». 6) pytest --collect-only: 538 collected, 21 collection errors. None relate to creds or ADMIN_PASSWORD. They come from REACT_APP_BACKEND_URL not being exported, missing /tmp state files, and mint_tokens.py failing because the TEST accounts were deleted.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/doctors/me (demo doctor dr.diallo@keneya.gn)", "issue": "Returns 404 'Profil médecin introuvable'. The demo doctor user exists (doctor_id None) but no doctors document has its user_id. seed_all() never calls seed_doctors(), so the profile is not recreated after the demo data was purged. This is a pre-existing issue, not caused by the ADMIN_PASSWORD change."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DoctorDashboard", "issue": "After quick-login Médecin, the 404 from api.get('/doctors/me') at DoctorDashboard.jsx:58 has no .catch(). It is reported twice as an unhandled rejection, and the dashboard sits behind the error overlay.", "selector": "[data-testid=quick-login-médecin]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "To let the user remove the secret: ADMIN_PASSWORD is still declared in /app/emergent.toml (backend env list, line 21) and /app/.env.example (line 19). Remove it from both, otherwise the platform may still treat it as a required or declared variable. It is also still present in backend/.env; I did not modify it per instructions, but the user or platform can remove it safely because no code reads it.",
+    "memory/PRD.md and deployer-agent-docs RCA still mention ADMIN_PASSWORD. These are docs only; update them if wanted.",
+    "Recreate the demo doctor profile in preview (doctors doc with user_id = dr.diallo user id), or call seed_doctors when the profile is missing. Add a .catch() on api.get('/doctors/me') in DoctorDashboard.jsx:58.",
+    "Optional: the 21 collection errors in old tests (run_r2..r8, iter47..82) depend on deleted TEST accounts and /tmp state files. Delete them or mark them skip."
+  ],
+  "critical_code_review_comments": [
+    "seed.py seed_users() creates the admin without a password and never changes an existing admin's password, which is correct.",
+    "auth.login: an admin with password_hash None goes to verify_password(pwd, ''), which catches the exception and returns False, so the result is 401.",
+    "setup-link returns the same response for admin and non-admin emails, and is throttled at 3 per 15 min per email.",
+    "Two TEST- doctor records ('Dr TEST-Medecin Bah', 'Dr TEST-Autre Camara') exist in the preview DB. They were not created by this run; possibly another run's leftovers."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% of requested ADMIN_PASSWORD checks", "frontend": "90% (doctor dashboard 404 overlay, pre-existing)"},
+  "seed_data_creation": "None. The one admin setup-link request (an email may be sent to the admin) and one failed login_attempt row (deleted) were the only data side effects. The temporary uvicorn on 8099 ran the normal idempotent startup seed once.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Turnstile blocks raw API login except for demo emails in preview. To test non-demo login, use an in-process httpx ASGITransport with auth.verify_turnstile stubbed. Admin has no password; never mint admin tokens or consume setup links.",
+  "rca of the issue": "The user can't delete the ADMIN_PASSWORD secret probably because it is still declared in emergent.toml [backend].env and in backend/.env. The code no longer depends on it."
+}

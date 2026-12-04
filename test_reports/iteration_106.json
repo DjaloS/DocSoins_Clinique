@@ -1,0 +1,34 @@
+{
+  "summary": "Retest of iteration 105 fixes. Backend: 6 of 6 requested checks pass, plus 1 new minor failure. Suspend → block → unblock keeps the doctor hidden while the subscription is SUSPENDED, and block → suspend → reactivate keeps the doctor hidden while BLOCKED. hidden_block, hidden_sub and admin_hidden are set correctly, and the doctor reappears only when neither applies. Extend with nothing to change and extend with a past end_date both return 400 and leave step_up_until in place; a valid extend uses up the step-up. Frontend at 360 and 390 px: the Today title row now wraps (scrollWidth equals the viewport). The 'Nouveau rendez-vous' dialog has no cut content: the doctor and mode selects, find-patient, slots and submit all sit at 33–327 inside the dialog (8–352), and the day strip scrolls on purpose. Back links on /login, /register and /inscription-pro, profile-back-directory, the mini-footer links, the Mon cabinet photo buttons (294 px wide) and the Agenda top buttons (328 px wide) all pass. No horizontal overflow at 360 px on /, /annuaire, /login, /register, /inscription-pro, the doctor profile, patient home, Mes rendez-vous, doctor Agenda/Caisse/Mon cabinet and admin Comptes et abonnements (also fine at 1440). Two problems found: (1) REGRESSION, HIGH: at 360 and 390 px the 'Annoncer un retard' popup (doctor-live-choices) now opens partly off the left edge of the screen (left -72 px), so '10 min', '45 min' and 'Plus de retard' are mostly cut off; it works at 1440. (2) The 44 px select fix only targets native <select>, but /annuaire and /inscription-pro use shadcn Select triggers (role=combobox) that are still 36 px tall.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/admin/accounts/users/{uid}/subscription action=extend", "issue": "A badly formatted end_date (e.g. 'not-a-date') passes the string check on line 169. datetime.fromisoformat on line 178 then raises, which gives a 500 Internal Server Error AFTER _confirm has already used up the step-up. Check the format first, with date.fromisoformat in a try/except that returns 400 (or a Pydantic date type), before _confirm."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CabinetLive compact choices popup (doctor Aujourd'hui, 'Annoncer un retard') at 360 and 390 px", "issue": "REGRESSION from the wrap fix. The title row now wraps, so doctor-live-announce sits at the left (x 33–184). The popup is 'absolute right-0 w-64' (256 px), so it lines up with the button's right edge and spills to the left: box -72 to 184. doctor-live-delay-10 is at -63 to 8, doctor-live-delay-45 at -63 to 12 and doctor-live-delay-0 ('Plus de retard') at -63 to 66, so they are mostly off screen and hard to tap. 15 min works. At 1440 the popup is fine (685–941). Fix in CabinetLive.jsx line 29: use 'left-0 sm:left-auto sm:right-0' in compact mode, or add max-w-[calc(100vw-2rem)].", "selector": "[data-testid='doctor-live-choices']", "priority": "HIGH"},
+      {"component": "shadcn Select triggers on phones (/annuaire, /inscription-pro)", "issue": "The index.css rule '@media (max-width:767px) { select { min-height:44px } }' only reaches the hidden native <select>. The visible SelectTrigger buttons (role=combobox, h-9) are still 36 px: filter-specialty, filter-city, filter-district on /annuaire; pro-specialty, pro-city, pro-commune on /inscription-pro. In Mon cabinet, profile-specialty, profile-city and profile-district are 44 px, but schedule-duration is still 36 px. Fix: give components/ui/select.jsx SelectTrigger 'h-11 md:h-9', or add [role=combobox] to the CSS rule.", "selector": "[data-testid='filter-specialty'], [data-testid='pro-specialty'], [data-testid='schedule-duration']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter106_hide_flags.py", "/app/test_reports/pytest/iter106.xml"],
+  "action_items": [
+    "Fix the doctor-live-choices popup position at phone widths in CabinetLive.jsx (left-0 on mobile, right-0 from sm up, or cap the width at the viewport).",
+    "Make the shadcn SelectTrigger at least 44 px tall on phones (filter-*, pro-*, schedule-duration); the current CSS only targets native select.",
+    "Validate the extend end_date format before _confirm (400 instead of 500, step-up kept)."
+  ],
+  "critical_code_review_comments": [
+    "admin_accounts._hide does two writes and one read with no atomic update. Fine for a single admin, but two admins acting on the same doctor at once could race. Acceptable for now.",
+    "Doctors hidden under the old scheme (admin_hidden + hidden_by, no hidden_block or hidden_sub) would be unhidden by the next _hide call. The current DB has no such documents, so this has no impact now."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter106_hide_flags.py"],
+  "success_rate": {"backend": "86% (6/7, the failing test is a new edge case)", "frontend": "~85% (retest items pass except the announce popup regression and the shadcn select height)"},
+  "test_credentials": "Demo quick-login (quick-login-médecin, quick-login-patient). TEST admin from tests/iter105_seed.py with token cookies.",
+  "seed_data_creation": "Ran iter105_seed.py setup and iter105_today.py add, then removed everything with iter105_today.py clean and iter105_seed.py clean (0 iter105 users, doctors, appointments or slots left; 9 audit entries deleted). A test announcement on the demo doctor (cabinet_delays, 15 min then 0) was deleted. Demo account_status untouched (unset). The real admin was not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend: 'cd /app/backend && python tests/iter105_seed.py setup && python -m pytest tests/test_iter106_hide_flags.py -n 0 && python tests/iter105_seed.py clean'. Today popup: 'python tests/iter105_today.py add' (needs the seed), log in as the demo doctor at 360 px, click doctor-live-announce and measure the getBoundingClientRect of [data-testid=doctor-live-choices]. Afterwards remove the demo doctor's cabinet_delays record for today and run iter105_today.py clean."
+}

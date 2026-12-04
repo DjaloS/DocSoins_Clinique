@@ -1,0 +1,48 @@
+{
+  "summary": "Step B (AI report assistant + Prochain rendez-vous) tested end to end. Backend: the existing test_reports_followup.py passes 7/7, and the new test_iter43_reports_followup_extra.py passes 11/13 (2 real bugs). Regression check together with test_security_phase2.py: 32/34 passed; the only 2 failures are the same 2 bugs, and no flakiness was seen. Real LLM calls (anthropic claude-sonnet-5-5 via the Emergent key) worked: 2 drafts and 2 follow-up suggestions in total. The worked example behaved as specified: Examen clinique / Diagnostic retenu were set to '[À compléter]', the treatment was copied from the notes and no medication was added. The patient's name and phone written inside the notes were scrubbed from the output. ai_usage rows hold only ids, kind, time, month and credits. UI (desktop 1920 and mobile 360): the whole report flow works, including the AI terms, the AI warning, highlighted [À compléter] fields, validate, versions, PDF and send (SIMULÉ). The follow-up flow works: quick buttons, the AI hint for 'revoir à 72 h' (prefills, books nothing), slots beyond the 28-day horizon for 3 months, a paid fee, booking, and finishing the consultation. The /rdv/:token page works at 360 px (error, move, cancel). The patient's Mon DMP lists validated documents with a working PDF button. No horizontal overflow at 360 px.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "PUT /api/reports/{id} on a VALIDATED/SENT doc -> GET /api/reports/patient/{pid} (patient) and GET /api/reports/{id}/document", "issue": "When the doctor edits a validated or sent document, the doc becomes DRAFT v2 and the whole document disappears from the patient's DMP. The signed v1 PDF also returns 409 until v2 is validated. Cause: by_patient filters on status in [VALIDATED, SENT] and document() checks the current status instead of versions[] being non-empty. Fix: for non-owners, list a doc when it has versions and serve versions[-1].", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/followup/slots?from_date=31/12/2026", "issue": "Returns 500 (ValueError from strptime). Validate with the DATE regex already defined in followup.py and return 400/422."},
+      {"endpoint": "GET /api/followup/manage/{token} (slots for move)", "issue": "Offers upcoming_free_slots(doctor)[:40], which means the first ~2.5 days from NOW, starting tomorrow (under 48 h). For a follow-up booked at 1 or 3 months, the patient can only move it to the next 2-3 days and cannot pick a date near the planned one. Offer slots around the original date (e.g. from the current appointment date, using the ensure_day_slots logic) and/or let the patient pick a date."},
+      {"endpoint": "POST /api/followup/book SMS", "issue": "_patient_sms(..., 'CONFIRM') goes to WhatsApp first, and GUIDOC_WA_TEMPLATE_CONFIRM is set in backend/.env. The approved template only carries patient, doctor, date and time, so the manage link /rdv/{token} and the fee are lost when real sending is enabled (only the SMS fallback body has them). Use a dedicated template with a link variable, or send the SMS body for follow-ups."},
+      {"endpoint": "POST /api/reports/{id}/validate", "issue": "Validation is accepted while sections still contain '[À compléter]'. In the test, the patient DMP and PDF showed '[À compléter]' placeholders. Consider a confirmation/warning (frontend) or a flag before signing."},
+      {"endpoint": "POST /api/followup/manage/{token}/cancel", "issue": "Cancelling by patient link does not notify the doctor or secretary (move does call _notify). Also, the cancelled page still says 'X GNF à régler au cabinet'."},
+      {"endpoint": "POST /api/reports/{id}/send", "issue": "notify_user email hit '429 Too Many Requests' from the Emergent email API in the backend logs. The endpoint still returned 200. Informational only."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Report 'Prochain rendez-vous' section", "issue": "The report (step 6) is usually generated before the follow-up is booked (step 8), so the section reads '[À compléter] (non planifié)'. The value is only filled if the doctor books first. Consider updating the draft's section after booking, or hinting to book first.", "affected_selectors": ["report-section-6", "followup-book"]},
+      {"flow": "Follow-up AI suggest", "issue": "followup-ai-suggest is hidden while the AI terms are not accepted, and step 8 has no way to accept them (they can only be accepted from step 6).", "affected_selectors": ["followup-ai-suggest", "ai-terms"]}
+    ],
+    "design_issues": [
+      {"screen": "Consultation (mobile 360)", "issues": ["The toast overlaps the patient banner at the top (cosmetic). Apart from that, the buttons are at least 44 px and there is no overflow."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter43_reports_followup_extra.py", "/app/backend/tests/test_reports_followup.py", "/app/backend/tests/_ui_iter43.py", "/app/test_reports/pytest/pytest_iter43.xml"],
+  "action_items": [
+    "HIGH: keep the last validated version visible to the patient and printable (by_patient + document) while the doctor edits a new version",
+    "Validate the from_date format in /api/followup/slots (400 instead of 500)",
+    "Manage link: offer move slots around the planned follow-up date, not just the next 40 slots from now",
+    "Follow-up confirmation over WhatsApp template drops the cancel/move link: use a template with a link variable or send the SMS body",
+    "Optional: warn before validating when '[À compléter]' remains; notify the doctor on patient-link cancel"
+  ],
+  "critical_code_review_comments": [
+    "tests/test_reports_followup.py fixture set users.ai_terms_accepted_at on dr.diallo and never restored it, so it leaked after every run. Fixed by the testing agent (restore/unset).",
+    "ai_guard + record_use is not atomic: concurrent requests can exceed the monthly quota slightly (count is checked before the LLM call and inserted after).",
+    "followup.suggest scrubs only phone numbers (name=None): a patient name typed in the notes is sent to the model. Pass patient_id or scrub using the patient's record.",
+    "ensure_day_slots is racy (two concurrent calls on the same empty date can insert duplicate slot sets). Use an upsert or a unique index on (doctor_id, date, start_time).",
+    "PUT /api/reports/{id} accepts any title list, so the doctor can drop or rename sections of a validated doc without trace except via versions. Acceptable, but note it."
+  ],
+  "updated_files": ["/app/backend/tests/test_reports_followup.py (fixture now restores ai_terms_accepted_at)", "/app/backend/tests/test_iter43_reports_followup_extra.py (new)", "/app/backend/tests/_ui_iter43.py (new UI helper)"],
+  "success_rate": {"backend": "90% (18/20 Step B tests; 2 real bugs)", "frontend": "100% of tested flows functional; 2 integration UX gaps"},
+  "seed_data_creation": "None persisted. TEST patients, appointments, follow-ups, freed slots, generated slots beyond the horizon, medical_reports and ai_usage were all deleted. ai_settings global (absent), doctors.ai (absent), report_templates (absent) and users.ai_terms_accepted_at (absent) were restored and verified in the DB after the tests.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "AI is OFF by default (no ai_settings doc, no doctors.ai, no terms on dr.diallo). Backend: cd /app/backend && python -m pytest tests/test_reports_followup.py tests/test_iter43_reports_followup_extra.py -o addopts='' (about 3 LLM calls per run; both fixtures restore state). UI helper: python tests/_ui_iter43.py setup (TEST patient + ARRIVED walk-in appointment for dr.diallo, AI on, terms unset) -> tokens <pid> > /tmp/tok43.json -> inject access_token/refresh_token cookies -> /medecin, click waiting-open-<appt>. 'state <pid>' dumps reports/appts; 'token_for_appt <id>' sets a manage token for /rdv/<token>; 'teardown' restores everything. Patient DMP: tab-dmp then patient-reports. dr.diallo's schedule is Mon-Sat 09:00-16:00, 30-min slots, fee 150000.",
+  "rca of the issue": "Disappearing validated doc: reports.update() sets status=DRAFT whenever a validated doc is edited, while by_patient() for patients filters {status: {$in: [VALIDATED, SENT]}} and document() requires the status in VALIDATED/SENT. Repro: draft -> validate -> send -> PUT edit -> GET /api/reports/patient/{pid} as patient returns no item. Mitigation: query {'versions.0': {$exists: true}} for patients and non-owners, and in document() require only non-empty versions."
+}

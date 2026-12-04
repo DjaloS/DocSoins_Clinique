@@ -1,0 +1,52 @@
+{
+  "summary": "Iteration 97: tested Part 1 (small fixes + retest of the fixes made after iter96) and Part 2 / Lot 3 (appointment day live view, cabinet delay, 'j'aurai du retard', waitlist where the first click gets the slot), on backend and frontend. Backend: new test_iter97_live_waitlist.py, 10/10 PASS; test_iter96_mfa_optional.py 9/9 PASS after updating one old assertion that expected upper-case backup codes to be refused. Requested scenario run end to end with real data for the demo doctor today: 3 patients (demo + 2 TEST_), 1 walk-in ARRIVED, delay of 15 min announced from the secretary UI, patient late 20 min from the UI, cancellation with 2 people on the waitlist (first one takes the slot from the UI, second one sees 'Ce créneau a déjà été pris', 409 through the API), leaving the waitlist. Screenshots at 1440 and 360 on the patient and cabinet sides. All test data cleaned up. P1.3 (2FA screen) checked only by code review: the real Cloudflare Turnstile blocks normal login in headless, and quick login skips 2FA.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/appointments/{id}/cancel (and staff-cancel)", "issue": "Cancelling does not close the patient's own waitlist entry linked to that appointment (close_entry is only called on booking). The entry stays active: it is counted in 'Liste d'attente : N personnes' (GET /api/live/cabinet), and the patient keeps getting 'créneau libéré' notifications/e-mails for an appointment that no longer exists. Clicking 'Prendre' then gives 404."},
+      {"endpoint": "POST /api/waitlist/claim -> _move", "issue": "patient_late_min / patient_late_at are not cleared when the appointment is moved. Seen: the demo patient said 'late 20 min' for 19:00, took the 18:00 slot, and GET live still returned my_late_min 20, so the cabinet would still see the 'En retard : 20 min' badge on the new time."},
+      {"endpoint": "POST /api/live/cabinet/delay -> _announce", "issue": "Notifies every PENDING/CONFIRMED/ARRIVED appointment of the day, including walk-ins already in the waiting room (seen: 'estimé vers 16 h 48' sent to a walk-in). A patient with 2 appointments that day gets 2 messages. It also re-sends to everyone each time the delay changes, even to the same value. The estimate is start+delay, while the live screen uses max(start+delay, now+ahead*dur), so the two can differ."},
+      {"endpoint": "POST /api/waitlist/claim", "issue": "The entry is deactivated after _move without an atomic check. Two parallel claims by the same patient on 2 different slots could both move the appointment, and the second move would free the first slot. Low risk; fix with find_one_and_update {active:True}->{active:False} before _move, and roll back on failure."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Patient home 1440 WITH an appointment and several documents", "issues": ["The right column (Mes derniers documents + Reprendre rendez-vous) is about 570px tall, which leaves an empty area of about 140px under the blue card on the left before the row of 4 cards. This matches the spec ('rangée de 4 cartes en dessous comme avant') but is visible."]},
+      {"screen": "Live card on the appointment day", "issues": ["The text 'Rappel par e-mail la veille' still shows on the day of the appointment.", "The estimate does not include the patient's own announced lateness (OK by design, noted only)."]},
+      {"screen": "Patient home (testability)", "issues": ["home-quick-cards / home-card-* are rendered twice in the DOM (one hidden copy per breakpoint) with the same data-testid. Locators need .first or a visibility filter."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter97_live_waitlist.py", "/app/backend/tests/iter97_live_seed.py", "/app/backend/tests/iter97_mfa_user.py", "/app/backend/tests/test_iter96_mfa_optional.py", "/app/test_reports/pytest/iter97.xml"],
+  "action_items": [
+    "In do_cancel (patient and cabinet), deactivate the waitlist entries whose appointment_id equals the cancelled appointment.",
+    "In _move, $unset patient_late_min/patient_late_at (or keep them only if the time does not change).",
+    "In _announce, skip type WALK_IN / ARRIVED, send one message per patient, and do not re-send when minutes have not changed.",
+    "Optional: make the claim atomic on waitlist.active."
+  ],
+  "critical_code_review_comments": [
+    "live.py: no other patient's name in the response (counts only), the patient_id filter gives 404 for someone else's appointment, and other roles get 403. OK.",
+    "live.py OPEN includes IN_PROGRESS, so an earlier appointment in consultation counts in 'ahead'. That is consistent, but the spec only lists PENDING/CONFIRMED/ARRIVED.",
+    "waitlist.py _broadcast: the order by created_at and MAX_PER_SLOT=8 work. Correct chain: when the 19:00 slot freed by the claim was re-offered to P2 (appointment at 19:30), it worked.",
+    "MfaChallenge.jsx: trust defaults to useState(false) and the mfa-trust-hint text is present (code review only)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter97_live_waitlist.py (new)", "/app/backend/tests/iter97_live_seed.py (new)", "/app/backend/tests/iter97_mfa_user.py (new)", "/app/backend/tests/test_iter96_mfa_optional.py (one assertion: upper-case backup code now accepted)"],
+  "success_rate": {"backend": "100% (19/19 tests)", "frontend": "100% of the flows tested (P1.3 by code review only)"},
+  "verified": {
+    "P1.1": "PASS: 'Documents reçus' block shows only Compte rendu + Reçu; the prescription appears only once, in the table.",
+    "P1.2": "PASS: home-latest-docs is titled 'Mes derniers documents'.",
+    "P1.3": "CODE REVIEW ONLY (Turnstile captcha blocks headless login).",
+    "P1.4": "PASS: confirm codes [400,400,400,400,429], then a good code gives 429 with '15 minutes'; mfa_confirm_lock is set.",
+    "P1.5": "PASS: without an appointment at 1440, 4 cards in 2x2 under the compact card (y=388/486), with or without documents; at 360 the cards come after the documents; with an appointment, a row of 4 below.",
+    "P1.6": "PASS: 'Dr Diallo' in the home document rows; table at 360 has no overflow (columns Nom/Créé le/Actions, scrollWidth 360); singular text on the delete page; disable: 5x401 then 429 (even with the right password); upper-case backup code accepted.",
+    "P2.A": "PASS: GET live returns exactly the 6 fields; ahead=2 (1 earlier appointment + 1 walk-in ARRIVED), 3 for the next patient; UI live-ahead/estimate 'Passage estimé vers 19 h 15'/delay/updated; late 20 from the UI -> 'Cabinet prévenu : retard de 20 min', persists after reload; late-badge 'En retard : 20 min' in the doctor's TodayView and in SecretaryToday; notification 'Patient en retard' to the staff; 15 minutes -> 400; walk-in -> 400.",
+    "P2.B": "PASS: sec-live-announce -> delay-15 -> banner 'Retard annoncé : 15 min' plus toast; doctor-live and agenda-live show the delay; notifications 'Le cabinet du Dr Mariama Diallo annonce un retard de 15 min. Votre passage est estimé vers 19 h 15.' to the 3 patients; delay-0 through the API -> delay_min 0; 20 -> 400; no doctor_id for the secretary -> 400.",
+    "P2.C": "PASS: join from the UI -> waitlist-joined -> leave -> join again; double join -> 400; join without appointment_id on the demo doctor -> 404; cancellation -> 2 notifications with link tab=creneau&slot&w; the canceller is not notified; first claim from the UI 'C'est fait : ce créneau est à vous'; second patient sees 'Ce créneau a déjà été pris.' (UI) and 409 (API); old slot freed; GET mine deactivates past entries; agenda-live-waitlist 'Liste d'attente : 2 personnes' (sec-agenda-live is the same component, not checked visually)."
+  },
+  "seed_data_creation": "Created then deleted: 2 TEST_ patients (test_live_p2/p3@docsoins.test), 6 iter97 slots for today, 4 iter97 appointments, waitlist entries, cabinet_delays of the day, notifications and email_log of the window, 1 TEST_ MFA user (deleted). Ran docs-source/patient_seed.py + tests/iter96_extra_docs_seed.py, then patient_seed.py clean. Final check: 0 waitlist, 0 cabinet_delays, 0 demo patient appointments, 98 free demo slots, demo doctor is_demo True restored. Note: real Brevo e-mails were sent to @docsoins.test and demo addresses during the tests.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Live/waitlist setup: `cd /app/backend && python tests/iter97_live_seed.py setup` (state /tmp/iter97_state.json, tokens refreshed with `tokens`), then `pytest tests/test_iter97_live_waitlist.py -n 0`, then `python tests/iter97_live_seed.py clean`. To log a TEST_ patient into the UI, inject an access_token cookie (httpOnly, secure, SameSite=None). Normal login is blocked by Turnstile in headless; quick login skips 2FA.",
+  "rca of the issue": "Waitlist entry not closed when its appointment is cancelled: close_entry() is only called in _create_appointment; do_cancel only frees the slot and calls slot_freed. Late flag kept after a move: _move only $sets slot/date/times and does not touch patient_late_*."
+}

@@ -1,0 +1,46 @@
+{
+  "summary": "Retest of the iter83 fixes. Backend: 16/16 pytest pass (new test_iter84_retest.py + test_iter83_golive.py). Searching with q now respects the schedule rule ($and). Addresses, districts and specialties made only of spaces are hidden from the list and the detail page. PATCH /doctors/me strips spaces, and an address of spaces shows as missing in visibility. Pro signup sets languages []. Frontend at 1440x900: clicking each of the 7 TOC items highlights the right one. Tarifs now stays highlighted after a click and after a warm ?s=tarifs. Wheel scrolling down and up matches the <=160px rule with 0 mismatches. Remaining problems: (1) The highlight sequence from wheel scrolling stops at 'Mon équipe'. Sécurité can never be highlighted by scrolling, because at the bottom of the page its top stays at 296px (bottom padding pb-[50vh] is not enough). (2) Deep links that run on a cold load are racy. On the very first load ?s=tarifs stopped at scrollY 1585 (Signature area) while the TOC said Tarifs (2 of 4 cold tries). Once ?s=equipe did not scroll at all (scrollY 0). (3) The 360px Mon cabinet sideways scroll is NOT fixed: scrollWidth is 413. The signature button is now inside the screen (50-292), but every schedule-day row spans 54-392. (4) New: on the public doctor page at 360px the page is 395px wide because of waitlist-join-btn. Walk-in button padding (11px each side, font-weight 500), dates on both homes and the send history UI are OK.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CabinetView TOC (1440x900)", "issue": "Wheel scrolling cannot highlight Sécurité. At the bottom of the page (scrollY 2933) Sécurité's top is 296px, which is more than 160, so Mon équipe stays highlighted. Clicking or deep-linking Sécurité highlights it, but its top only reaches 296. The bottom padding lg:pb-[50vh] (450px) is too small for the short last sections. It needs about calc(100vh - 160px - section height), e.g. lg:pb-[calc(100vh-220px)].", "selector": "[data-testid=cabinet-toc-securite]", "priority": "MEDIUM"},
+      {"component": "CabinetView deep link ?s=", "issue": "Deep links race with async content. The useEffect calls scrollIntoView once, 150ms after the params change, before Signature and ScheduleEditor finish loading and grow the page. On the first cold load ?s=tarifs stopped at scrollY 1585 (Tarifs top 1054, Signature visible) while aria-current said Tarifs, and a tiny wheel switched the highlight to Signature. Seen 2 of 4 cold runs; warm runs were OK. ?s=equipe once did not scroll at all (scrollY 0), because TeamSection returns null until its data loads, so #equipe does not exist at 150ms. Fix idea: retry or re-scroll until the target exists and the layout is stable (e.g. after the schedule and team loads, or a ResizeObserver / requestAnimationFrame loop for about 1.5s).", "selector": "/medecin?v=cabinet&s=tarifs", "priority": "MEDIUM"},
+      {"component": "ScheduleEditor at 360px (Mon cabinet)", "issue": "Sideways scroll is still there: document scrollWidth is 413, not 360. Root cause: the ScheduleEditor root <div class='grid lg:grid-cols-3 gap-6'> has no explicit columns below lg, so its implicit column takes the card's min-content width (380px) while the container is only 294px. All schedule-day-0..6 rows span 54-392 and schedule-N-add-range ends at 381. The min-w-0 added to DayRow does not help. Fix: use 'grid grid-cols-1 lg:grid-cols-3' (or grid-cols-[minmax(0,1fr)]) and add min-w-0 to the children. Also consider reducing the inner p-5 on mobile.", "selector": "[data-testid=schedule-editor]", "priority": "MEDIUM"},
+      {"component": "WaitlistButton on the public doctor page at 360px", "issue": "waitlist-join-btn uses the shadcn Button's whitespace-nowrap. Its long label \"M'inscrire sur la liste d'attente…\" is 337px wide (58-395), which makes the page 395px wide. Fix: add whitespace-normal h-auto text-left (or a shorter label) in components/WaitlistButton.jsx:61.", "selector": "[data-testid=waitlist-join-btn]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "passed_checks": [
+    "GET /api/doctors?q=: a temporary doctor with every field but no schedule is hidden; after adding a schedule it is listed (total 1)",
+    "Address, district or specialty made only of spaces: hidden from the list (with and without q), and the detail page returns 404",
+    "PATCH /doctors/me trims address, district, bio and phone; an address of spaces adds 'address' to visibility/me missing",
+    "routers/pro.py register_doctor sets languages []",
+    "TOC click on each of the 7 sections: aria-current is correct after the scroll ends (Tarifs top 24, stays highlighted)",
+    "TOC warm deep links s=tarifs, s=horaires, s=forfait, s=signature: correct highlight and top 24",
+    "Wheel scroll down and up: highlight always equals the last section with top <=160 (0 mismatches)",
+    "Signature save button at 360px is inside the screen (50-292)",
+    "sec-walkin-btn at 360px: 11px inner padding each side, font-weight 500, no overflow",
+    "Doctor home and secretary home show 'Samedi 7 novembre' at 1440 and 360; neither home scrolls sideways at 360",
+    "Mon cabinet languages section lists 9 languages plus Autre; public doctor page shows 'Langues de consultation : Français, Soussou'; directory lists Dr Diallo and no TEST doctor; ?q=Diallo works",
+    "Send history (agenda -> open-patient): send-history, send-not-opened, send-opened, send-resent and send-resend items are shown"
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter84_retest.py", "/app/backend/tests/test_iter83_golive.py", "/app/test_reports/pytest/iter84.xml"],
+  "action_items": [
+    "ScheduleEditor.jsx:74: change the root to 'grid grid-cols-1 lg:grid-cols-3' (or minmax(0,1fr)) so Mon cabinet at 360px has scrollWidth 360",
+    "CabinetView.jsx:154: increase the bottom padding so Sécurité's top can reach 160px or less at 1440x900 (e.g. lg:pb-[calc(100vh-200px)])",
+    "CabinetView.jsx:134: make the ?s= deep-link scroll robust to async content: re-scroll after Signature, Schedule and Team have rendered, and wait for #equipe to exist",
+    "WaitlistButton.jsx:61: let the label wrap at 360px (whitespace-normal h-auto)"
+  ],
+  "critical_code_review_comments": [
+    "CabinetView target(): the 'scrollend' listener is added on every call and never removed if scrollend does not fire (e.g. when already at the target). Harmless because of the 2500ms lock, but the listeners pile up.",
+    "CabinetView: onScroll does not run again once the lock is released at scrollend. If the layout shifts after the deep-link scroll, the highlight stays stale until the next scroll event.",
+    "TeamSection (id='equipe') returns null while loading, so TOC clicks and deep links to equipe in the first few hundred ms do nothing."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter84_retest.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "about 75% (TOC click and wheel OK except Sécurité; cold deep link racy; 360 cabinet still overflows; new waitlist overflow)"},
+  "seed_data_creation": "Ran tests/iter82_seed.py setup, then cleanup. Temporary doctors TEST_iter84-* were inserted and deleted by id (0 left). TEST-doctor fields were restored from a DB snapshot (address None, district Kaloum, phone None, bio '', languages []). Dr Aminata Diallo was not modified.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run `python tests/iter82_seed.py setup` before tests/test_iter83_golive.py and tests/test_iter84_retest.py, and `cleanup` after. Doctor and secretary tokens come from tests/test_accounts.py and are set as the access_token cookie. Routes: public doctor /medecin/{id}, directory /annuaire, secretary home /caisse. To recheck: at 360x800 on /medecin?v=cabinet, document.documentElement.scrollWidth must be 360. At 1440x900, wheel to the bottom and cabinet-toc-securite should be highlighted. Open ?s=tarifs in a fresh browser context several times and Tarifs' top should be about 24. Screenshots are in /app/test_reports/iter84/."
+}

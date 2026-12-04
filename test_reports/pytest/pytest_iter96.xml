@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="6" skipped="0" tests="21" time="12.462" timestamp="2026-11-12T16:08:51.651267+00:00" hostname="agent-env-cb40734e-fc21-4aec-8902-75de314a3bdc"><testcase classname="tests.test_iter96_deletion_retest" name="test_search_finds_active_patient" time="0.827" /><testcase classname="tests.test_iter96_deletion_retest" name="test_request_code_twice_429" time="0.595" /><testcase classname="tests.test_iter96_deletion_retest" name="test_wrong_word_still_400_before_cooldown" time="0.042" /><testcase classname="tests.test_iter96_deletion_retest" name="test_confirm_wrong_then_ok" time="1.881" /><testcase classname="tests.test_iter96_deletion_retest" name="test_old_session_401" time="0.055" /><testcase classname="tests.test_iter96_deletion_retest" name="test_search_excludes_pending_name" time="0.053" /><testcase classname="tests.test_iter96_deletion_retest" name="test_search_excludes_pending_birth_date_and_phone" time="0.155" /><testcase classname="tests.test_iter96_deletion_retest" name="test_exact_lookup_excludes_pending" time="0.045" /><testcase classname="tests.test_iter96_deletion_retest" name="test_doctor_record_blocked" time="0.045" /><testcase classname="tests.test_iter96_deletion_retest" name="test_relogin_reactivates" time="1.077" /><testcase classname="tests.test_iter96_deletion_retest" name="test_google_account_path" time="1.296" /><testcase classname="tests.test_iter96_deletion_retest" name="test_aggregated_admin_log_no_pii" time="0.001" /><testcase classname="tests.test_iter96_mfa_optional" name="test_register_patient_no_mfa" time="0.001"><failure message="RuntimeError: Event loop is closed">tests/test_iter96_mfa_optional.py:84: in test_register_patient_no_mfa
+    out = run(auth.register(auth.RegisterIn(email=email, password=PWD, name="TEST_MFA Reg", birth_date="1990-01-01"), Req(), Response(), BackgroundTasks()))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:45: in run
+    return LOOP.run_until_complete(coro)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+auth.py:203: in register
+    existing = await db.users.find_one({"email": email})
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/motor/metaprogramming.py:74: in method
+    return framework.run_on_executor(
+/root/.venv/lib/python3.11/site-packages/motor/frameworks/asyncio/__init__.py:85: in run_on_executor
+    return loop.run_in_executor(_EXECUTOR, functools.partial(fn, *args, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:817: in run_in_executor
+    self._check_closed()
+/usr/local/lib/python3.11/asyncio/base_events.py:520: in _check_closed
+    raise RuntimeError('Event loop is closed')
+E   RuntimeError: Event loop is closed</failure></testcase><testcase classname="tests.test_iter96_mfa_optional" name="test_doctor_without_mfa_access" time="1.852" /><testcase classname="tests.test_iter96_mfa_optional" name="test_patient_enable_and_backup_codes" time="0.457"><failure message="RuntimeError: Event loop is closed">tests/test_iter96_mfa_optional.py:137: in test_patient_enable_and_backup_codes
+    ch = inproc_login(email)
+         ^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:65: in inproc_login
+    return run(auth.login(auth.LoginIn(email=email, password=PWD, turnstile_token="x"), Req(), Response()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:45: in run
+    return LOOP.run_until_complete(coro)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+auth.py:234: in login
+    if await _is_locked(email):
+       ^^^^^^^^^^^^^^^^^^^^^^^
+auth.py:146: in _is_locked
+    count = await db.login_attempts.count_documents(
+/root/.venv/lib/python3.11/site-packages/motor/metaprogramming.py:74: in method
+    return framework.run_on_executor(
+/root/.venv/lib/python3.11/site-packages/motor/frameworks/asyncio/__init__.py:85: in run_on_executor
+    return loop.run_in_executor(_EXECUTOR, functools.partial(fn, *args, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:817: in run_in_executor
+    self._check_closed()
+/usr/local/lib/python3.11/asyncio/base_events.py:520: in _check_closed
+    raise RuntimeError('Event loop is closed')
+E   RuntimeError: Event loop is closed</failure></testcase><testcase classname="tests.test_iter96_mfa_optional" name="test_disable_with_password" time="0.933"><failure message="RuntimeError: Event loop is closed">tests/test_iter96_mfa_optional.py:169: in test_disable_with_password
+    assert "mfa_required" not in inproc_login(S["p_email"])
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:65: in inproc_login
+    return run(auth.login(auth.LoginIn(email=email, password=PWD, turnstile_token="x"), Req(), Response()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:45: in run
+    return LOOP.run_until_complete(coro)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+auth.py:234: in login
+    if await _is_locked(email):
+       ^^^^^^^^^^^^^^^^^^^^^^^
+auth.py:146: in _is_locked
+    count = await db.login_attempts.count_documents(
+/root/.venv/lib/python3.11/site-packages/motor/metaprogramming.py:74: in method
+    return framework.run_on_executor(
+/root/.venv/lib/python3.11/site-packages/motor/frameworks/asyncio/__init__.py:85: in run_on_executor
+    return loop.run_in_executor(_EXECUTOR, functools.partial(fn, *args, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:817: in run_in_executor
+    self._check_closed()
+/usr/local/lib/python3.11/asyncio/base_events.py:520: in _check_closed
+    raise RuntimeError('Event loop is closed')
+E   RuntimeError: Event loop is closed</failure></testcase><testcase classname="tests.test_iter96_mfa_optional" name="test_disable_with_email_code_doctor" time="1.237" /><testcase classname="tests.test_iter96_mfa_optional" name="test_existing_enabled_keeps_mfa" time="0.199"><failure message="RuntimeError: Event loop is closed">tests/test_iter96_mfa_optional.py:193: in test_existing_enabled_keeps_mfa
+    ch = inproc_login(email)
+         ^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:65: in inproc_login
+    return run(auth.login(auth.LoginIn(email=email, password=PWD, turnstile_token="x"), Req(), Response()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:45: in run
+    return LOOP.run_until_complete(coro)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+auth.py:234: in login
+    if await _is_locked(email):
+       ^^^^^^^^^^^^^^^^^^^^^^^
+auth.py:146: in _is_locked
+    count = await db.login_attempts.count_documents(
+/root/.venv/lib/python3.11/site-packages/motor/metaprogramming.py:74: in method
+    return framework.run_on_executor(
+/root/.venv/lib/python3.11/site-packages/motor/frameworks/asyncio/__init__.py:85: in run_on_executor
+    return loop.run_in_executor(_EXECUTOR, functools.partial(fn, *args, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:817: in run_in_executor
+    self._check_closed()
+/usr/local/lib/python3.11/asyncio/base_events.py:520: in _check_closed
+    raise RuntimeError('Event loop is closed')
+E   RuntimeError: Event loop is closed</failure></testcase><testcase classname="tests.test_iter96_mfa_optional" name="test_admin_mfa_mandatory" time="0.473" /><testcase classname="tests.test_iter96_mfa_optional" name="test_reactivation_only_after_mfa" time="0.198"><failure message="RuntimeError: Event loop is closed">tests/test_iter96_mfa_optional.py:225: in test_reactivation_only_after_mfa
+    ch = inproc_login(email)
+         ^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:65: in inproc_login
+    return run(auth.login(auth.LoginIn(email=email, password=PWD, turnstile_token="x"), Req(), Response()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:45: in run
+    return LOOP.run_until_complete(coro)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+auth.py:234: in login
+    if await _is_locked(email):
+       ^^^^^^^^^^^^^^^^^^^^^^^
+auth.py:146: in _is_locked
+    count = await db.login_attempts.count_documents(
+/root/.venv/lib/python3.11/site-packages/motor/metaprogramming.py:74: in method
+    return framework.run_on_executor(
+/root/.venv/lib/python3.11/site-packages/motor/frameworks/asyncio/__init__.py:85: in run_on_executor
+    return loop.run_in_executor(_EXECUTOR, functools.partial(fn, *args, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:817: in run_in_executor
+    self._check_closed()
+/usr/local/lib/python3.11/asyncio/base_events.py:520: in _check_closed
+    raise RuntimeError('Event loop is closed')
+E   RuntimeError: Event loop is closed</failure></testcase><testcase classname="tests.test_iter96_mfa_optional" name="test_google_login_mfa_required" time="0.201"><failure message="RuntimeError: Event loop is closed">tests/test_iter96_mfa_optional.py:245: in test_google_login_mfa_required
+    out = run(auth.google_login(auth.GoogleIn(access_token="x" * 20), Req(), Response()))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_iter96_mfa_optional.py:45: in run
+    return LOOP.run_until_complete(coro)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+auth.py:501: in google_login
+    user = await _google_patient(await verify_google_access_token(body.access_token))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+auth.py:471: in _google_patient
+    user = await db.users.find_one({"email": email})
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/motor/metaprogramming.py:74: in method
+    return framework.run_on_executor(
+/root/.venv/lib/python3.11/site-packages/motor/frameworks/asyncio/__init__.py:85: in run_on_executor
+    return loop.run_in_executor(_EXECUTOR, functools.partial(fn, *args, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:817: in run_in_executor
+    self._check_closed()
+/usr/local/lib/python3.11/asyncio/base_events.py:520: in _check_closed
+    raise RuntimeError('Event loop is closed')
+E   RuntimeError: Event loop is closed</failure></testcase></testsuite></testsuites>

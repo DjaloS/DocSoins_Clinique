@@ -1,0 +1,23 @@
+{
+  "summary": "Iteration 21: validated offline-first prescription flow (AES-GCM via WebCrypto, IndexedDB queue, SyncManager), client_ref idempotency, legacy POST, lengo-webhook 503 in simulated mode, and secretary push-USSD + cash flows. All backend tests pass (10/10) and all frontend acceptance criteria met.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iter21_offline_rx.py",
+    "/app/test_reports/pytest/iter21.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "offlineQueue uses a single global `memKey`/sessionStorage key — if a different doctor logs in on the same tab without full page reload after logout, cryptoKey() will refetch cleanly (clearOfflineKey clears memKey+sessionStorage). Verified OK.",
+    "SyncManager isRetryable breaks the loop on retryable errors to preserve ordering — acceptable but could cause head-of-line blocking if first record repeatedly 401s; non-blocking for current flow.",
+    "lengo-webhook correctly returns 503 when not configured; HMAC verification only runs when a signature header is supplied (acceptable while provider is empty)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "doctor dr.diallo@keneya.gn / Passer123!, secretary secretariat@keneya.gn / Passer123!, patient patient@keneya.gn / Passer123!",
+  "seed_data_creation": "Created a few prescriptions with notes 'TEST_iter21 ...' (online + offline flows) and TEST_iter21 invoices (push-USSD + cash) for the doctor's cabinet.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "test_iter21_offline_rx.py covers offline-key auth + idempotency + lengo 503 + simulated push-USSD + cash. UI verified end-to-end: online save produces 'Synchronisé avec succès' indicator + PDF button; offline (context.set_offline True) stores a Dexie record with ciphertext only (no plaintext 'Paracétamol'/'Amoxicilline'), and reconnection auto-flushes to Synchronisé. Logout clears sessionStorage 'nymba_offline_key'.",
+  "rca of the issue": "No bugs found."
+}

@@ -1,0 +1,21 @@
+User-agent: *
+Disallow: /medecin$
+Disallow: /patient
+Disallow: /caisse
+Disallow: /encaissement
+Disallow: /admin
+Disallow: /login
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /securite
+Disallow: /o/
+Disallow: /d/
+Disallow: /rdv/
+Disallow: /invitation/
+Disallow: /verifier/
+Disallow: /api/
+Allow: /api/sitemap.xml
+Allow: /
+
+Sitemap: https://docsoins.com/sitemap.xml
+Sitemap: https://docsoins.com/api/sitemap.xml

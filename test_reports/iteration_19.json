@@ -1,0 +1,41 @@
+{
+  "summary": "Iteration 19 — full backend + frontend testing of admin team management (SUPER_ADMIN/ADMIN_STAFF), revocation, super-admin password route, French history date filter, mobile bottom-nav + bottom-sheet dialogs, and directory skeleton/cache. 10/10 backend pytest tests pass. 10/10 frontend playwright assertions pass. All expected 403/400/200 behaviours confirmed. No regressions observed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "verified_flows": [
+    "Backend GET /api/v1/admin/team: 200 for SUPER_ADMIN, 403 for doctor.",
+    "Backend POST /api/v1/admin/team: creates member, returns strong 14-char temporary_password; duplicate email -> 400.",
+    "Backend ADMIN_STAFF login OK; GET team -> 403; POST super-admin/password -> 403.",
+    "Backend PATCH .../status is_active=false revokes member: existing session fails (401 due to token_version bump, which still blocks access; 403 is also acceptable from account_status check), re-login -> 403.",
+    "Backend PATCH .../status is_active=true -> 400 'réactivation impossible'. Revoke SUPER_ADMIN -> 400.",
+    "Backend POST super-admin/password: wrong current -> 400, weak new -> 400 (did NOT change password; Keneya2026! preserved).",
+    "Frontend SA login shows data-testid='tab-admin-team'; opens team-management; AddMember form creates member and shows team-temp-password-dialog with temporary password (14 chars). Close dialog, row appears in team-table with team-revoke-btn-{id}.",
+    "Frontend revoke flow: click team-revoke-btn -> team-revoke-dialog -> team-revoke-confirm-btn -> status updates to 'Révoqué · mar. 06 oct. 2026'.",
+    "Frontend SuperAdminPassword form present with sa-current-password-input, sa-new-password-input, sa-confirm-password-input, sa-password-submit-btn.",
+    "Frontend ADMIN_STAFF logs in with temp password and visits /admin; data-testid='tab-admin-team' is NOT in the DOM (correctly hidden).",
+    "Mobile 390px: data-testid='bottom-nav' visible on /admin (admin role) and on patient role.",
+    "Desktop 1920px: bottom-nav exists in DOM but CSS display:none (md:hidden works).",
+    "Directory /annuaire: data-testid='doctors-skeleton' present on first load; after fetch, localStorage contains keys 'nymba_cache:/doctors?' and 'nymba_cache:/doctors/meta?' (stale-while-revalidate with nymba_cache: prefix).",
+    "Secretary /caisse → Historique tab: data-testid='history-date-input' renders French DateField with jj/mm/aaaa placeholder (visible in screenshot)."
+  ],
+  "test_report_links": [
+    "/app/backend/tests/test_iter19_team.py",
+    "/app/test_reports/pytest/iter19.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "team.py require_super_admin enforces (user.role==admin AND admin_users.role==SUPER_ADMIN AND is_active) — correctly blocks ADMIN_STAFF from all team endpoints including super-admin password change.",
+    "auth.get_current_user adds dual revocation guard: (a) account_status REVOKED -> 403, (b) admin-role check that admin_users entry must exist and be_active (-> 403). Combined with token_version bump on revoke, existing sessions are immediately invalidated (401 or 403).",
+    "Minor: On revoke, auth returns 401 first because the token_version mismatch check precedes the REVOKED check in get_current_user. The spec says 'existing session fails' which is satisfied, but if a 403 is strictly expected for all post-revocation calls, consider reordering checks so account_status is tested before ver. Not a bug — just a code-review note.",
+    "Super admin password route re-issues cookies with new token_version so SA stays logged in after change — good UX.",
+    "cache.js uses 24h TTL and gracefully handles quota/JSON errors; stale-while-revalidate correctly swallows network errors when cache exists.",
+    "Export comptable mensuel on /caisse Historique uses native <input type='month'> (browser default picker). Not covered by DateField requirement (month not date), but if full French consistency is desired, consider a month picker."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter19_team.py"],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "100% (10/10)"},
+  "test_credentials": "souleymaned441@gmail.com / Keneya2026! (unchanged); dr.diallo@keneya.gn / Passer123!; secretariat@keneya.gn / Passer123!; patient@keneya.gn / Passer123!.",
+  "seed_data_creation": "Created and deleted (users + admin_users) test_iter19_* via pytest fixture teardown and test_fe_*/test_fe2_* via post-test Mongo cleanup. No residual test data.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Admin team management (iter 19) is fully working end-to-end. test_iter19_team.py is a reusable regression suite. Super admin password was NOT changed during testing (only wrong-current and weak-new negative cases); Keneya2026! remains valid."
+}

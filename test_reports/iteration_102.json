@@ -1,0 +1,35 @@
+{
+  "summary": "I retested the phone sign-in fixes in a real browser with real phone accounts (no mock), and re-ran the API checks. All 6 fixes and the country list now work. Backend: 18 of 18 pytest tests pass (14 from iter101 plus 4 new in test_iter102_phone_fixes.py). Country list on a phone, checked at 360 and 390 on /login, /register and /forgot-password?mode=phone: it slides up from the bottom, starts at left 0 and takes the full viewport width (bottom edge at 844). The search field is at the top and gets focus. 'Fermer' closes the list, and so does a tap on the backdrop. scrollWidth equals the viewport width and scrollX is 0 with the list open, after a search, and with it closed. 'Accueil' and the logo stay in place. France, then typing 612345678, gives '6 12 34 56 78'. Typing 0612345678 gives '06 12 34 56 78', 622123456 for Guinea gives '622 12 34 56', and Backspace works. At 1440 the list opens right under the field with the same width and x position (384px), with no backdrop and no Fermer button. Real phone account (created in-process, cookies injected, at 390): (a) the email-prompt window never appears on /patient, appointments, documents or profile. The bottom nav is usable. Adding an e-mail from Profil (profile-row-add-email -> add-email-input/send/code/verify) shows 'E-mail ajouté', and the 'Ajouter un e-mail' row then disappears. (b) An account had an e-mail added and 5 wrong phone logins, so phone login returned 429. After forgot-password and reset-password (token in the database), login_attempts for phone:+224622123461 was 0 and phone login with the new password returned 200. (c) /auth/phone/forgot: requests 1 to 10 returned 200 and the 11th returned 429 from the same device. With the flag off: /api/config false, /auth/phone/forgot 403, no forgot-tab-* on /forgot-password (with or without mode=phone), and /login shows only the e-mail form. The flag was put back to true (key unset). (d) Secretary /caisse?tab=comptes: the temporary password in the UI was 'nydxxs23' (8 characters, none of l I O 0 1), and 5 more from the API were also clean. Phone login with it returned must_change_password=true, and force-change-password appeared at 390 and worked. (e) Deleting a phone account with no e-mail: no confirm -> 400, 'supprimer' -> 400, 'SUPPRIMER' -> 200. In the UI: no code step, a wrong password shows 'Mot de passe incorrect', then delete-done. (f) After online-link, searching the number again shows online-linked 'Déjà rattaché à un dossier du cabinet.' and FindPatient is gone. All test data was removed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/auth/reset-password vs /api/auth/phone/register + /api/auth/change-password", "issue": "The password rules differ. Phone sign-up and change-password only need 8 characters and a digit (check_pw), but reset-password (check_password) also requires an uppercase letter, a lowercase letter and a special character. A phone user whose password is 'TESTpass123' gets 400 'Mot de passe trop faible' on reset. This is inconsistent, but the hint on the reset form explains it."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PhoneField desktop dropdown (sm+)", "issue": "At 1440, clicking outside the open country list does not close it. There is no backdrop on desktop and no outside-click or Escape handler, so only the trigger or picking a country closes it.", "selector": "[data-testid$='-country-list']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/forgot-password (mobile)", "issues": ["There is no logo or 'Accueil' link, only 'Retour à la connexion'. This differs from /login and /register. It is a design choice, not a regression."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter102_phone_fixes.py", "/app/backend/tests/test_iter101_phone_auth.py", "/app/test_reports/pytest/iter102.xml"],
+  "action_items": [
+    "Optional: close the desktop country dropdown on outside click or Escape (PhoneField in PhoneAuth.jsx)",
+    "Optional: use the same password policy for phone sign-up, change-password and reset-password (check_pw vs check_password)"
+  ],
+  "critical_code_review_comments": [
+    "phone_auth.py temp_password uses the alphabet 'abcdefghjkmnpqrstuvwxyz' plus 2 to 9: no i, l, o, 0 or 1. That is correct.",
+    "find_online sets linked = claimed_at or no signup_method. After merge_into, the account found is the walk-in with claimed_at set, so it is linked. That is correct.",
+    "phone_forgot puts its rate-limit rows in phone_signups with the prefix 'forgot:'. That works, but a separate collection or a kind field would be clearer.",
+    "EmailPrompt is hidden when login_phone or signup_method=phone is set, and serialize_user keeps login_phone. That is correct."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter102_phone_fixes.py", "/app/backend/tests/iter102_code_watch.py"],
+  "success_rate": {"backend": "100%", "frontend": "100% of the requested checks (1 low-priority desktop UX note)"},
+  "seed_data_creation": "Phone test accounts 622123457/58/59 (iter101_ui_prep.py) and 622123461/62/63 plus walk-ins, one e-mail test_iter102_ui@example.com. All were deleted, along with phone_signups, login_attempts phone:*, record_access_log and record_shares. phone_signup_enabled is unset, which means true. souleymaned441@gmail.com was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Real Turnstile runs in preview, so phone register and login are called in-process with tests/test_iter101_phone_auth.py inproc(). Get UI sessions from tests/iter101_ui_prep.py (accounts a, b, c and a walk-in; run 'clean' afterwards) plus tests/iter101_tok.py <id> for cookies, or from tests/iter101_login.py <num> GN <pw>. For the add-email code in the UI, run tests/iter102_code_watch.py <id> in the background: it sets email_add.hash to sha256('123456'). /login and /register never reach networkidle because of Turnstile, so use domcontentloaded. The secretary signs in with the quick-login-secrétariat button on /login."
+}

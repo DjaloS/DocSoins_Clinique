@@ -1,0 +1,61 @@
+{
+  "summary": "Retest of PART 3 (DocSoins prescriptions) after the iteration_60 fixes, backend and frontend, using the iter57 seed with signature_png seeded in the DB. Steps 5, 6, 8, 9 and 10 now PASS. Steps 1, 3, 4 and 7 still PASS. Step 2 was CRITICALLY broken as delivered: typing in the new dictation-transcript textarea crashed the app ('setText is not defined'). I fixed it with a one-line change, and after the fix all Step 2 cases pass. Backend: 9/12 new pytest cases pass; the 3 failures are edge-case validation gaps, not core flows. All TEST data was cleaned up.",
+  "step_results": {
+    "step1_bdpm": "PASS. 'Paracet' returns Claradol 500 mg. 3 prises x 5 j gives '1 boîte (boîte de 16 · 15 comprimés nécessaires)'.",
+    "step2_dictation": "PASS after my fix. As delivered: CRITICAL runtime crash. DictationPanel textarea onChange called setText, but useListen did not return it, so the Emergent runtime-error overlay appeared at the first keystroke. After the fix: 'deux comprimés matin et soir pendant trois semaines' gives 2 fois matin+soir and 21 jours. '3 semaines' alone gives 21 jours. 'un comprimé le soir pendant un mois' gives 30 jours. '... pendant 2 semaines, éviter le soleil' gives 14 jours, and 'éviter le soleil' goes to dictation-unknown and then rx-instructions-0. dictation-apply is never disabled: when empty it shows the toast 'Dictez ou saisissez la posologie, puis appliquez.'",
+    "step5_sign": "PASS. API: no signature_png returns 409 'Ajoutez votre signature dans Mon cabinet pour signer vos ordonnances.' Empty ONMG returns 409. With both present the rx is ISSUED and the /document payload carries the signature and onmg_number. UI: with no signature, save shows only the error toast 'Pour signer, ajoutez votre signature dans Mon cabinet.' There is no success toast, and the line stays in the form and preview. With the signature restored, save creates the rx (history goes from 10 to 11 items). The A4 PDF downloads (7.6 KB, 3 embedded images: QR, signature, logo).",
+    "step6_send": "PASS. rx-send-email-* is shown. rx-send-sms-* and rx-send-wa-* are hidden (count 0; reminder_channels is []). Clicking shows the toast 'Lien sécurisé envoyé par e-mail (valable 72 h)'. The API returns 200 {status:'sent', channel:'EMAIL'} via Brevo (201), and channel FAX returns 422.",
+    "step8_cancel_events": "PASS. rx-cancel-dialog opens. rx-cancel-confirm is disabled when empty and with 4 characters, and enabled with a valid reason. Confirming shows the toast 'Ordonnance annulée' and the badge becomes Annulée. /cancel with no body or a 3-character reason returns 422. GET /events returns ISSUED, then CANCELLED with the reason as detail. Correcting via the UI and the API writes CORRECTED 'Remplacée par ORD-…' on the old rx. Renewing via the UI and the API (renew_of) writes RENEWED 'Renouvelée par ORD-…' on the source. An anonymous call to /events returns 401/403, and an unknown id returns 404.",
+    "step9_verify": "PASS. The API returns state VALID, REPLACED (with replaced_by_code), CANCELLED (with cancel_reason) and EXPIRED. /verifier pages: a cancelled code shows 'Ordonnance annulée' and 'Motif : …'. A replaced code shows 'Ordonnance remplacée par une nouvelle version' and 'Nouvelle version : ORD-…'. The new version's 8-character short code shows 'Document authentique'. An expired code shows 'Ordonnance expirée'. An unknown code shows 'Aucun document ne correspond à ce code'.",
+    "step10_followup": "PASS for the core flow. With no free slot, followup-no-slots shows manual-date, manual-time and manual-book (disabled while empty). Booking 15/11 09:30 shows the toast and followup-booked. The API without slot_id returns 200 (type FOLLOW_UP). The same time again returns 409, a past date returns 400, and a missing time returns 400. Gaps are listed under issues.",
+    "step7_to_sign": "PASS (regression). A rx saved offline with an empty ONMG is refused at sync. kpi-rx then shows '1 · à valider et signer', and todo-rx-open opens the rx-tab. Note: online, the new frontend pre-check blocks the save before it is queued, so the 'to sign' list now fills only from offline saves."
+  },
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/followup/book (manual)", "issue": "start_time '99:99' passes the regex and causes a 500 (ValueError in strptime inside _create_appointment). An orphan slot {start_time:'99:99', end_time:'05:09'} has already been inserted before the crash. Validate HH (00-23) and MM (00-59), and insert the slot only after the checks, or delete it on failure."},
+      {"endpoint": "POST /api/followup/book (manual)", "issue": "Only the date is compared with today. Today's date with an already-past time (00:01) is accepted and creates a 'Passé' appointment. Compare the full datetime, in the clinic timezone."},
+      {"endpoint": "POST /api/followup/book (manual)", "issue": "A new manual slot is always inserted, even if a free generated slot already exists at the same date and time (duplicate slots). Reuse the existing free slot instead."},
+      {"endpoint": "POST /api/prescriptions/{id}/cancel", "issue": "CancelIn min_length=5 counts whitespace. A reason of '      ' is accepted and stored as '' after .strip(). Add a validator that strips and then checks the length."},
+      {"endpoint": "POST /api/prescriptions (renew_of)", "issue": "renew_of is not validated (existence, owner doctor_id, same patient). A RENEWED event can be written on any arbitrary or foreign prescription id."},
+      {"endpoint": "GET /api/prescriptions/patient/{id}", "issue": "_decrypt does not return cancel_reason or cancelled_at, so the doctor's history cannot show why a rx was cancelled. This is why the old test_iter60 test_lifecycle still fails on 'cancel reason not stored/returned'."},
+      {"endpoint": "GET /api/prescriptions/verify/{code}", "issue": "Privacy: cancel_reason is free text typed by the doctor and is exposed on a public, unauthenticated page that anyone with the QR can see (it may contain clinical details). Consider a fixed reason list, or showing only a category publicly."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DictationPanel", "issue": "FIXED by testing agent. setText was not returned by useListen and not destructured in DictationPanel, so the first keystroke in the textarea caused the ReferenceError 'setText is not defined' and the full-screen runtime error overlay. Typing never worked.", "selector": "[data-testid='dictation-transcript']", "priority": "CRITICAL"}
+    ],
+    "integration_issues": [
+      {"flow": "Step 10 manual follow-up", "issue": "The manual flow has no fee choice: the Fee component renders only when a slot is selected, so manual bookings are always free (fee_gnf 0) even when the doctor charges for follow-ups.", "affected_selectors": ["followup-manual-book", "followup-fee"]},
+      {"flow": "Step 10 manual follow-up", "issue": "followup-manual-date is not prefilled with the date the doctor just chose (quick chip or DateField). The doctor has to enter it twice.", "affected_selectors": ["followup-manual-date", "followup-quick-7"]},
+      {"flow": "Step 5 wording", "issue": "The frontend pre-check says the n° d'Ordre goes in 'Mon cabinet', while the backend and sync toast say 'Mon profil' with an 'Ouvrir Mon profil' button. Pick one, and add a link button to the pre-check toast."}
+    ],
+    "design_issues": [
+      {"screen": "Consultation step 6 Contrôle (no slots)", "issues": ["followup-manual-date and followup-manual-time are native browser <input type=date/time>. They render in US format (11/15/2026, 09:30 AM) right next to the app's DateField, which shows 13/11/2026. Use DateField and a 24 h time picker for consistency."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter61_part3b.py", "/app/backend/tests/test_iter60_part3_rx.py", "/app/test_reports/pytest/pytest_iter61.xml"],
+  "action_items": [
+    "Review my one-line fix in DictationPanel.jsx (useListen now returns setText, and DictationPanel destructures it).",
+    "followup/book: validate start_time 00-23:00-59 (currently a 500 plus an orphan slot), reject today plus a past time, and reuse an existing free slot.",
+    "Manual follow-up UI: show the Fee component, prefill the manual date from the chosen date, and replace the native date/time inputs with DateField and a 24 h picker.",
+    "cancel: reject whitespace-only reasons (strip before the length check).",
+    "create_prescription: validate renew_of (it must exist, be owned by the doctor and concern the same patient).",
+    "Return cancel_reason and cancelled_at in _decrypt and show the reason in RxHistory.",
+    "Unify the 'Mon cabinet' and 'Mon profil' wording for the n° d'Ordre."
+  ],
+  "critical_code_review_comments": [
+    "DictationPanel.jsx: undefined setText reference (now fixed). ESLint no-undef should have caught it. Check that the CRA eslint no-undef rule is not disabled.",
+    "followup.py book(): the manual slot is inserted before _create_appointment. Any exception leaves an orphan unbooked slot that then appears as a free slot to patients.",
+    "prescriptions.py: the signature check runs before the idempotency (client_ref) lookup. If the doctor removes the signature, an offline retry of an already-created rx gets 409 instead of the existing doc. Low risk.",
+    "Renouveler is offered on CANCELLED prescriptions (RxActions shows rx-renew for any status). Confirm this is intended."
+  ],
+  "updated_files": ["/app/frontend/src/components/rx/DictationPanel.jsx", "/app/backend/tests/test_iter61_part3b.py"],
+  "success_rate": {"backend": "75% (9/12 new tests; the 3 failures are edge-case validation)", "frontend": "100% of requested flows after the DictationPanel fix (step 2 was 0% as delivered)"},
+  "seed_data_creation": "Ran iter57_ui_seed.py setup (doctor test-ui57-doc-fa5990 plus patient), with signature_png set directly in the DB. Cleanup is done: seed cleanup, plus prescription_events (26), rx_share_links (3), slots (4), rx_templates (1), and one TEST_Aissatou patient created by test_iter60. Logos and assets-backup were not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'python /app/backend/tests/iter57_ui_seed.py setup' and then 'token > /tmp/tok.txt'. test_iter61_part3b.py manages the signature itself. For UI signature toggling, see the /tmp/sig61.py pattern (unset or set doctors.signature_png). Step 7 needs an offline save: context.set_offline(True), save with ONMG '', then go back online. Afterwards also delete prescription_events, rx_share_links, slots and rx_templates for the seed doctor, because the seed cleanup does not cover them. Screenshots: /app/test_reports/part3b_step{2,5,6,7,8,9_cancelled,9_replaced,10,10_booked}.jpeg.",
+  "rca of the issue": "Step 2 crash: the textarea was added to DictationPanel with onChange={(e) => setText(...)}, but setText is local state inside the useListen hook and was not part of its return value. Repro: open rx-dictate-0 and type in dictation-transcript, and the runtime overlay shows 'setText is not defined'. Fix: return setText from useListen and destructure it in DictationPanel (applied)."
+}

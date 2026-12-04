@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="13" time="12.551" timestamp="2026-10-29T16:17:42.651124+00:00" hostname="agent-env-cb40734e-fc21-4aec-8902-75de314a3bdc"><testcase classname="tests.test_iter43_reports_followup_extra" name="test_global_off_blocks_ai_but_manual_ok" time="0.519" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_terms_required" time="0.098" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_ai_draft_scrubs_name_phone_and_usage_log" time="7.535" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_templates_crud_and_used_by_manual_draft" time="0.650" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_lifecycle_patient_view" time="1.249" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_patient_still_sees_last_validated_version_after_edit" time="0.089"><failure message="AssertionError: BUG: validated v1 disappeared from patient DMP once doctor edits (v2 DRAFT)&#10;assert False&#10; +  where False = any(&lt;generator object test_patient_still_sees_last_validated_version_after_edit.&lt;locals&gt;.&lt;genexpr&gt; at 0xf8e81092f3e0&gt;)">ctx = {'doc': {'_id': ObjectId('6ac4fd4be5d11ff0620d33e0'), 'email': 'dr.diallo@keneya.gn', 'password_hash': '$2b$12$5/6wtb9...e': 'Secrétariat Cabinet', ...}, 'did': '0c485e68-b77c-40e5-8703-c0270393a379', 'pid': '6ae371a7efbd9b5aa822dac7', ...}
+
+    def test_patient_still_sees_last_validated_version_after_edit(ctx):
+        """Editing a validated/sent doc must not remove the signed v1 from the patient's DMP."""
+        rid = ctx["edited_rid"]
+        pl = requests.get(f"{API}/reports/patient/{ctx['pid']}", headers=H(ctx["pat"])).json()["items"]
+&gt;       assert any(x["id"] == rid for x in pl), "BUG: validated v1 disappeared from patient DMP once doctor edits (v2 DRAFT)"
+E       AssertionError: BUG: validated v1 disappeared from patient DMP once doctor edits (v2 DRAFT)
+E       assert False
+E        +  where False = any(&lt;generator object test_patient_still_sees_last_validated_version_after_edit.&lt;locals&gt;.&lt;genexpr&gt; at 0xf8e81092f3e0&gt;)
+
+tests/test_iter43_reports_followup_extra.py:172: AssertionError</failure></testcase><testcase classname="tests.test_iter43_reports_followup_extra" name="test_revalidate_v2_versions" time="0.171" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_secretary_and_unlinked_doctor_denied" time="0.089" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_slots_beyond_horizon_generated" time="0.101" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_slots_past_date_only_future" time="0.084" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_slots_bad_date_format" time="0.119"><failure message="AssertionError: invalid from_date returns 500&#10;assert 500 in (400, 422)&#10; +  where 500 = &lt;Response [500]&gt;.status_code">ctx = {'doc': {'_id': ObjectId('6ac4fd4be5d11ff0620d33e0'), 'email': 'dr.diallo@keneya.gn', 'password_hash': '$2b$12$5/6wtb9...e': 'Secrétariat Cabinet', ...}, 'did': '0c485e68-b77c-40e5-8703-c0270393a379', 'pid': '6ae371a7efbd9b5aa822dac7', ...}
+
+    def test_slots_bad_date_format(ctx):
+        r = requests.get(f"{API}/followup/slots", headers=H(ctx["doc"]), params={"from_date": "31/12/2026"})
+&gt;       assert r.status_code in (400, 422), f"invalid from_date returns {r.status_code}"
+E       AssertionError: invalid from_date returns 500
+E       assert 500 in (400, 422)
+E        +  where 500 = &lt;Response [500]&gt;.status_code
+
+tests/test_iter43_reports_followup_extra.py:215: AssertionError</failure></testcase><testcase classname="tests.test_iter43_reports_followup_extra" name="test_book_validation_and_paid" time="0.459" /><testcase classname="tests.test_iter43_reports_followup_extra" name="test_manage_move_and_block" time="0.885" /></testsuite></testsuites>

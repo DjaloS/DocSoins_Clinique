@@ -1,0 +1,38 @@
+{
+  "summary": "Targeted frontend retest of the fixes made after iteration_98 (Playwright on the public URL, quick-login demo accounts). 7 of 9 fixes pass. Both failures are at 360/390: (1) the no-appointment title is shown on one line but is cut off with an ellipsis ('Aucun rendez-vou…'), and (2) toasts still cover the header on phones because sonner 2 uses mobileOffset (16px by default) at widths of 600px and below. The 76px offset works at 768 and 1440. Nothing was published. All seeds were cleaned up.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "HomeCards next-appt-none (360/390)", "issue": "The title 'Aucun rendez-vous à venir' is on one line but cut off with an ellipsis. scrollWidth is 208px; clientWidth is 158px at 360 and 188px at 390, so the full title does not show even at 390. The subtitle 'Réservez en quelques clics.' also wraps onto 2 lines at 360. Cause: 'whitespace-nowrap truncate' on a flex-1 span next to the icon and the 'Réserver' button. Fix: shorten the text on phones (e.g. 'Aucun rendez-vous'), use text-[13px], or hide the subtitle below sm.", "selector": "[data-testid='next-appt-none']", "priority": "MEDIUM"},
+      {"component": "Toaster (App.js) at 360", "issue": "The toast top is at 16px and the header bottom at 64px, so the toast covers the header. The 'Profil mis à jour' toast was reproduced on /patient?tab=infos. sonner 2.0.3 ignores 'offset' at widths of 600px and below and uses 'mobileOffset' (16px by default) instead. At 768 and 1440 the toast top is 76px, which is correct. Fix: <Toaster position=\"top-right\" richColors offset={76} mobileOffset={{ top: 76 }} />", "selector": "[data-sonner-toast]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Patient home Mes derniers documents (360/390)", "issues": ["The home-docmini Voir/QR links are 44px tall now, but only 30px and 21px wide. They are inline text links ('Voir · QR'), so the touch target is still narrow. Optional: min-w-[44px]."]}
+    ]
+  },
+  "passed": [
+    "Patient 768/1000 (browser and standalone): brand-logo, notification bell, header-avatar-mobile visible; logout-btn hidden; no horizontal nav; bottom-nav visible; no app-footline; scrollWidth equals the viewport width (header too)",
+    "Patient 1024/1440: desktop header (Trouver un médecin / Mon espace, Déconnexion), app-footline visible in browser mode and hidden in standalone, no bottom-nav, no overflow",
+    "Secretary /caisse 360 with the iter98 seed: sec-live-announce (link style, 44px tall) on the same row as 'Rendez-vous du jour' (both top=603), scrollWidth 360",
+    "Doctor today-greeting at 360 is 21px",
+    "Bottom-nav Profil active (aria-current) on tab=profile/infos/securite/access/delete/history; Rendez-vous and Documents tabs stay correct; patient-back-profile present on access (and the other sub-tabs) and leads back to tab=profile",
+    "home-docmini view/qr height 44px at 360/390",
+    "Standalone 1440 /annuaire (logged out and as the doctor): no public-footer, mini-footer or footer element",
+    "Logged out /annuaire 360: no bottom-nav at all; header-burger inside app-header opens header-mobile-menu; no overflow"
+  ],
+  "test_report_links": [],
+  "action_items": [
+    "App.js Toaster: add mobileOffset={{ top: 76 }} (sonner 2 ignores offset at widths of 600px and below)",
+    "HomeCards next-appt-none: make the full title fit at 360/390 (shorter text or smaller font) instead of truncating it"
+  ],
+  "critical_code_review_comments": [
+    "Layout.jsx: the patient breakpoints (lg) and the staff breakpoints (md) are spread across header, nav, avatar, logout, main padding, bottom-nav and footer ternaries. Consider one 'mobileBp' const to avoid drift."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "78% (7/9 fixes)"},
+  "seed_data_creation": "Ran backend/tests/iter98_today_seed.py setup and then clean (4 appts, 6 slots, 2 users removed), and docs-source/patient_seed.py seed and then clean (clean ok). Checked afterwards: 0 iter97 appointments and 0 test_live users left. The demo patient profile was saved once with its own unchanged values to trigger a toast.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Standalone emulation: add_init_script overriding matchMedia for 'display-mode: standalone'. Use getClientRects for visibility of fixed elements. /login has Turnstile, so a bad-password login cannot trigger a toast; use profile-save-btn on /patient?tab=infos instead. Retest only the toast at 360 and next-appt-none at 360/390."
+}

@@ -1,0 +1,40 @@
+{
+  "summary": "Customer case Test2 Test2 (DS-0051) on 2 Dec 2026. I created a TEST_ walk-in through the UI (toure secretariat, DS-0051, motif TEST_fiche, Dr Alpha Barry, Envoyer au médecin): visit 9d015cfe, n° 261202-004, status prepare. Barry opened it from Votre journée (day-appt-action), the motif came prefilled (TEST_fiche), he entered an examen and a diagnostic and pressed Terminer; the end screen showed and the visit became termine. Checked at 1272, 768 and 390 px. Patients list: Test2 'Dernière visite' = « Aujourd'hui » (API last_visit 2026-12-02) at 1272 and 768. At 390 the mobile card has no 'Dernière visite' at all. Patient file, Consultations tab (care-timeline): 3 rows. (1) « 02/12/2026 · Sans rendez-vous », status Terminé, motif shown raw as 'Motif : TEST_fiche Examen clinique : TEST examen : abdomen souple', diagnostic underneath. (2) « 30/11/2026 », Terminé, Motif non renseigné. (3) « 29/11/2026 », En consultation, Motif non renseigné. There is no '· Consultation' row derived from an appointment. timeline-open opens /medecin?v=clinic-consult&visit=9d015cfe with no page error at all 3 widths, but it opens the EDITABLE consultation screen (step Motif et examen, Enregistrer/Terminer) and not a read-only view. Rendez-vous > Passés: no « Arrivé, non consulté » anywhere; 3 × « Non venu ». Doctor day tabs: Tous, À recevoir, En salle d'attente, Terminés (Tous first, OK). Test2 appeared only once in Votre journée. Secretariat sec-filters at 390 and 768: 5 buttons wrap onto 2 lines inside the box (scrollWidth = clientWidth) and the page does not scroll sideways. Horizontal scroll: 0 everywhere except the patient file at 768 px (10 px, see issues). Cleanup: deleted only clinic_visits id 9d015cfe and clinic_consults visit_id 9d015cfe (a scan of clinic/audit/notif/request collections found no other reference). DS-0046, DS-0051 and DEMO-ATLA were kept. After cleanup, Test2's last_visit is back to 2026-11-30 (old visit 23c71d3d).\n\nTable 1-5: 1) Parcours de soins = one row per real visit, real date, motif, status, Ouvrir: SEEN (with caveats: raw motif prefix, editable screen). 2) Dernière visite = real visit: SEEN (2 Dec / « Aujourd'hui »; not shown on 390 cards). 3) No « Arrivé, non consulté »: SEEN (all Non venu), but the linked clinic visits are inconsistent. 4) Tous first in Votre journée: SEEN. 5) sec-filters wrap at 390/768: SEEN.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "data / GET /api/consultations/patient/{pid}", "issue": "Inconsistent old data. Appointments 2a44415d (30/11 12:30) and ab2292da (29/11 15:30) are now NO_SHOW (« Non venu » under Rendez-vous), but their clinic visits are still 23c71d3d status termine and 59d98a58 status en_consultation. So the timeline shows '30/11/2026 Terminé, Motif non renseigné' and '29/11/2026 En consultation', which contradicts the Non venu badge. The 30/11 'termine' visit also sets Test2's 'Dernière visite' to 30 nov. whenever there is no newer visit. Same for DS-0046: 3a38d678 (30/11) is en_consultation while its appointment is NO_SHOW. Either set those visits to absent too, or keep the appointments ARRIVED/COMPLETED."},
+      {"endpoint": "GET /api/consultations/patient/{pid} (list_mine)", "issue": "'motif' returns the raw motif_exam block ('Motif : X\\nExamen clinique : Y'), so the timeline shows the 'Motif :' prefix and the examen text glued to it. Parse it to the Motif line only (the frontend already has splitMotif in ConsultScreen)."},
+      {"endpoint": "GET /api/consultations/patient/{pid}", "issue": "The clinic status_label is 'Terminé' (VISIT_LABELS) while cabinet consultations say 'Terminée'. This is a small wording inconsistency."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PatientFile identity header (PatientFile.jsx line 183 'grid grid-cols-4 md:flex md:flex-nowrap')", "issue": "At 768 px the Téléphone cell (+224622000025) overflows the card to x=778, which makes the page scroll 10 px sideways (md:flex-nowrap). At 390 px the 4-column grid squeezes 'Sexe: Non renseigné' (content 105 px in a 62 px cell), and it overlaps the 'Poids –' cell.", "selector": "[data-testid=patient-file-identity]", "priority": "MEDIUM"},
+      {"component": "Timeline Ouvrir on a finished clinic visit", "issue": "It opens the editable ConsultScreen (Motif et examen step, Enregistrer/Terminer, 'Continuer : Diagnostic') for a termine visit, and the back link says '← Retour à la salle d'attente' even when coming from the patient file. Expected a read-only view or a back link to the file.", "selector": "[data-testid^=timeline-open-]", "priority": "LOW"},
+      {"component": "PatientList mobile card (<768 px)", "issue": "The card shows no 'Dernière visite', so it cannot be checked at 390 px. Only the age and the next appointment are shown.", "selector": "[data-testid^=patient-card-]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Parcours de soins", "issues": ["The motif line shows 'Motif : TEST_fiche Examen clinique : …' in bold. The label is repeated and the examen is merged into the motif."]}
+    ]
+  },
+  "test_report_links": ["/tmp/it133_walkin.py", "/tmp/it133_doc.py", "/tmp/it133_ui.py", "/tmp/it133_probe.py", "/tmp/it133_api.py", "/tmp/it133_db.py", "/tmp/it133_cleanup.py"],
+  "action_items": [
+    "Fix the PatientFile identity row: wrap it at md (flex-wrap) and use 2 columns or min-w-0 with word wrapping on mobile, so the 768 overflow and the 390 Sexe/Poids overlap go away.",
+    "Make the clinic visits consistent with the NO_SHOW appointments: 23c71d3d (termine) and 59d98a58 (en_consultation) for DS-0051, 3a38d678 for DS-0046. Otherwise the timeline shows 30/11 Terminé and 29/11 En consultation next to « Non venu », and the 30 Nov date comes back as Dernière visite.",
+    "In list_mine, return only the 'Motif :' part of motif_exam (or parse it in the Timeline).",
+    "Optional: open finished clinic visits read-only from the timeline; show 'Dernière visite' on the mobile patient cards; use the wording 'Terminée'."
+  ],
+  "critical_code_review_comments": [
+    "patients.py my_patients: the clinic_visits query is not filtered by patient or clinic (it scans every started visit of the doctor). It works, but cost grows with history. Add a projection/index or limit it to the candidate patients.",
+    "consultations.py list_mine: the 'date' of cabinet consultations is finished_at[:10] in UTC. That is fine for Africa/Conakry (UTC+0), but wrong for a clinic in another time zone.",
+    "consultations.py list_mine: the N+1 queries per visit (clinic_consults find_one plus decrypt) are fine at 100 rows, but should be batched."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% of the requested API behaviour (3 data/wording remarks)", "frontend": "5/5 requested items seen; 1 overflow at 768 and 1 overlap at 390 in the patient file header"},
+  "seed_data_creation": "TEST_ visit 9d015cfe-9867-492d-b49b-2a2172d8558a (n° 261202-004, DS-0051, motif TEST_fiche) and its clinic_consults record, created via the UI, then deleted by id. Nothing else was changed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Cookie tokens: python3 /app/tests/gen_atla_tokens.py → /tmp/atla_tokens.json. Helpers: /tmp/it133_walkin.py (ctx_for and UI walk-in by toure), /tmp/it133_doc.py (barry starts and finishes VID; edit VID), /tmp/it133_ui.py (patient list, fiche, timeline, Ouvrir at 1272/768/390, plus sec-filters), /tmp/it133_probe.py (overflow finder), /tmp/it133_api.py (consultations/patients/appointments API for Test2), /tmp/it133_cleanup.py VID delete. Test2 pid 6b0c3e62cf7112be58b5f2e2. Barry user 6b0bacf2c76f5ed8d47d84dc. Run with PLAYWRIGHT_BROWSERS_PATH=/pw-browsers."
+}

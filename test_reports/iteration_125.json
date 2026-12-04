@@ -1,0 +1,49 @@
+{
+  "summary": "Test des 5 corrections du mode Clinique pour barry.medecin (lundi 30/11/2026). Le cas client a été lu sans rien modifier. Données TEST_ créées par l'API, par l'interface et directement en base, puis supprimées. Backend : pytest 13/13 (nouveau fichier test_clinic_agenda_rules.py + test_clinic_doctor_today.py mis à jour). Frontend : un bug BLOQUANT trouvé et corrigé : dans StaffBookingDialog (Nouveau RDV du médecin) et NewApptPanel (/caisse), le bouton faisait onClick={submit}, donc l'événement du clic arrivait dans le paramètre confirm. Axios n'arrivait pas à sérialiser la requête, elle ne partait jamais et le message « Le réseau ne répond pas » s'affichait. AUCUN RDV ne pouvait être créé depuis ces deux écrans, en Clinique comme en Cabinet. Après la correction (onClick={() => submit()}), le point 3 a été vu à l'écran des deux côtés. Points 1 à 7 : voir détails.",
+  "points": {
+    "1_menu_agenda": "VU À L'ÉCRAN. Vue Jour, clic sur day-appt-{id} : aucun day-menu-arrived ni day-menu-start. Patient attendu : l'état « Attendu » s'affiche (day-menu-state). Chez l'infirmier : « Chez l'infirmier ». Prêt : bouton day-menu-open « Ouvrir ». RDV regroupé : « Regroupé avec le rendez-vous de 13 h 00 ». API : PATCH ARRIVED par barry → 403 ; POST start sur une visite a_venir → 403, et sur arrive (module infirmier) → 403. Captures : /app/test_reports/it125_p1_menu_infirmier.jpeg, /app/test_reports/it125_p1_p6_chez_infirmier.jpeg, /app/test_reports/it125_p1_p6_pret_ouvrir.jpeg",
+    "2_patient_pret_une_fois": "VU À L'ÉCRAN. Aujourd'hui : TEST_Ui Pret n'apparaît qu'une fois (day-appts, « Prêt pour le médecin » + Ouvrir). queue-section-salle est absent. Côté API : la visite liée au RDV n'est pas dans walkins. Capture : /app/test_reports/it125_p2_p3_aujourdhui.jpeg",
+    "3_meme_jour": "VU À L'ÉCRAN (après ma correction). Côté médecin (Nouveau RDV, 15 h 00) et côté secrétariat (/caisse toure, NewApptPanel, 15 h 30) : window.confirm affiche « Ce patient a déjà un rendez-vous aujourd'hui à 14 h 30. Continuer ? ». Annuler → seulement un 409, aucun RDV créé. OK → 409 puis 200, RDV créé. Rendez-vous du jour : « Regroupé avec le rendez-vous de 14 h 30 », gris, sans bouton ni « pris par ». En base, une seule visite pour les 3 RDV. Cas client : 13:30 test test1 affiche bien « Regroupé avec le rendez-vous de 13 h 00 ». Captures : /app/test_reports/it125_p3_medecin_annuler.jpeg, /app/test_reports/it125_p3_medecin_regroupe.jpeg, /app/test_reports/it125_p3_caisse_annuler.jpeg, /app/test_reports/it125_p2_p3_aujourdhui.jpeg",
+    "4_suivi": "VU À L'ÉCRAN, mais avec un RDV TEST_ (booked_by='clinic') inséré en base : day-appt-by = « pris par le médecin (suivi) ». Le parcours réel « RDV de suivi depuis la consultation » n'a PAS été testé dans l'interface.",
+    "5_responsive": "VU À L'ÉCRAN. À 768 et 390 px : Agenda en vue Jour, aucun agenda-mode-week ni agenda-week ; scrollWidth == innerWidth et 0 élément overflow-x qui déborde, sur Aujourd'hui comme sur l'Agenda. À 1024 : Semaine disponible et rien ne déborde. À 1920 : Semaine sans défilement (scrollWidth 1920, 0 débordement). Captures : /app/test_reports/it125_p5_agenda_768.jpeg, /app/test_reports/it125_p5_agenda_390.jpeg, /app/test_reports/it125_p5_today_390.jpeg",
+    "6_parcours": "VU À L'ÉCRAN EN PARTIE. toure /clinique > Visites > visit-arrive puis arrive-submit → « Arrivé ». Chez barry, Agenda : « Chez l'infirmier depuis 12 h 38 », sans Appeler. Côté infirmier, dans l'INTERFACE : conde (Salle de soins) ne voit PAS le patient (aucun room-vitals). L'endpoint /nursing/room ne liste que les visites qui ont sent_to_nurse_at, et « Marquer arrivé » dans Visites ne renseigne pas ce champ. Les constantes ont donc été envoyées par l'API (/clinic/nursing/visits/{vid}/vitals, conde) → prepare. Ensuite, chez barry : « Prêt pour le médecin » avec Appeler (agenda-call) et Ouvrir (day-menu-open).",
+    "7_non_regression": "VU À L'ÉCRAN. Cabinet test-medecin (RDV TEST_ inséré) : Aujourd'hui avec onglets (today-tab-todo/wait/done/all). Menu Agenda avec « Marquer arrivé » et « Démarrer ». Semaine disponible. Aucun appel /clinic/doctor/today. conde, bah, keita, sow, kane et sylla : /clinique se charge sans erreur."
+  },
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/clinic/visits/{vid}/arrive (VisitsView « Marquer arrivé »)", "issue": "Ne renseigne pas sent_to_nurse_at. Le patient n'apparaît donc pas dans la Salle de soins (/clinic/nursing/room ne liste que les visites qui ont sent_to_nurse_at), alors que le médecin voit « Chez l'infirmier ». Avec le module infirmier, le patient reste bloqué : le médecin ne peut pas démarrer (403) et l'infirmier ne le voit pas."},
+      {"endpoint": "Cas client / synchronisation Cabinet↔Clinique", "issue": "Les RDV client 12:30, 13:00 et 13:30 sont au statut ARRIVED (arrived_at 11:29 / 11:58, avant mon test), mais leur visite clinique est a_venir. /caisse affiche « En salle d'attente » et le médecin « Attendu ». L'arrivée cabinet (/caisse) n'est pas reportée sur la visite clinique. Je n'ai rien modifié."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "StaffBookingDialog.jsx l.119 et staff/NewApptPanel.jsx l.138", "issue": "CORRIGÉ PAR MOI. onClick={submit} passait l'événement du clic comme confirm_same_day. La requête n'était jamais envoyée et le toast « Le réseau ne répond pas » s'affichait : plus aucune prise de RDV possible depuis ces deux écrans. Remplacé par onClick={() => submit()}.", "selector": "staff-booking-submit, na-submit", "priority": "CRITICAL"}
+    ],
+    "integration_issues": [
+      {"flow": "Accueil → infirmier (interface)", "issue": "Après « Marquer arrivé » dans /clinique > Visites, le patient n'est pas dans la Salle de soins de l'infirmier (il manque sent_to_nurse_at). L'infirmier ne peut pas l'envoyer au médecin depuis l'interface.", "affected_selectors": ["visit-arrive-{vid}", "arrive-submit", "room-vitals-prep-{vid}"]},
+      {"flow": "Observation non reproduite", "issue": "Un POST /api/clinic/visits/{vid}/start (barry, 12:45:16) est apparu pendant un test qui ne faisait que charger /medecin et l'Agenda à plusieurs largeurs, sans aucun clic. Juste après, à 390 px, l'Agenda s'est affiché une fois en mode Cabinet (légende Confirmé/En salle d'attente, menu Caisse, bouton Semaine). Je n'ai pas pu le reproduire en surveillant les requêtes. Il s'agit peut-être d'une autre session barry ouverte en même temps : à vérifier.", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "Agenda clinique", "issues": ["Le badge Agenda (8) et le total « N rendez-vous aujourd'hui » comptent aussi les RDV regroupés ; dans la grille, les tuiles regroupées ne se distinguent pas visuellement.", "Le compteur de la salle d'attente reste à 0 quand un patient « Chez l'infirmier » est listé (compteur = prêts seulement) : cela peut prêter à confusion."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_clinic_agenda_rules.py", "/app/backend/tests/test_clinic_doctor_today.py", "/app/test_reports/pytest/clinic_agenda_rules.xml"],
+  "action_items": [
+    "Garder la correction onClick={() => submit()} (StaffBookingDialog, NewApptPanel) et vérifier qu'aucun autre handler ayant un paramètre optionnel n'est branché directement sur onClick.",
+    "« Marquer arrivé » (/clinic/visits/{vid}/arrive) avec module infirmier : renseigner sent_to_nurse_at, ou faire lister par /nursing/room les visites arrive sans ce champ. Sinon le patient n'arrive jamais chez l'infirmier dans l'interface.",
+    "Reporter l'arrivée faite depuis /caisse (RDV ARRIVED) sur la visite clinique, ou l'interdire en Clinique : sinon le cas client affiche « En salle d'attente » d'un côté et « Attendu » de l'autre.",
+    "Vérifier pourquoi un POST /start a pu partir sans clic (observé une fois, non reproduit)."
+  ],
+  "critical_code_review_comments": [
+    "staff_book same_day : la recherche ne porte que sur le même doctor_id, conforme à la demande ; le message utilise « le JJ/MM » pour un autre jour.",
+    "_day_appts : owner choisit le RDV qui a une visite liée, sinon le premier ; regroupé et visite unique confirmés en base.",
+    "formatApiErrorDetail ne gère pas un detail objet {code,message} (renvoie « [object Object] ») : à protéger pour les 409 same_day qui ne passent pas par le chemin confirm."
+  ],
+  "updated_files": ["/app/frontend/src/components/StaffBookingDialog.jsx", "/app/frontend/src/components/staff/NewApptPanel.jsx", "/app/backend/tests/test_clinic_agenda_rules.py", "/app/backend/tests/test_clinic_doctor_today.py"],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "~90% (points 1-7 vus à l'écran ; 3 seulement après ma correction ; 6 avec l'étape infirmier faite par l'API)"},
+  "seed_data_creation": "Créés puis supprimés : patients TEST_Ui Pret, TEST_Ui Double, TEST_Ui Suivi et 2 doublons créés par erreur, RDV 14:00/14:30/15:00/15:30/16:00 de barry et 17:00 de TEST-doctor, leurs visites, constantes et notifications ; créneaux 14:00 à 15:30 libérés. Reste une seule entrée dans record_access_log (journal d'audit, laissée volontairement). Cas client intact (3 RDV + visite 3a38d678 a_venir).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Jetons : python3 /app/tests/gen_atla_tokens.py ; pytest avec -n 0. Le parcours infirmier dans l'interface exige sent_to_nurse_at (envoi depuis /caisse via sec-send-nurse-*) ; « Marquer arrivé » dans Visites ne le renseigne pas. Créneaux libres de barry le 30/11 : 14:00 à 15:30. Recherche d'un patient par téléphone côté médecin : staff-booking-mode-new > lookup-input > lookup-submit > lookup-book. /caisse : window.dispatchEvent(new Event('docsoins:new-appt')) ouvre NewApptPanel."
+}

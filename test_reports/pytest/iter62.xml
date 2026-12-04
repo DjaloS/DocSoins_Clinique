@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="7" time="2.938" timestamp="2026-11-06T21:05:30.401618+00:00" hostname="agent-env-cb40734e-fc21-4aec-8902-75de314a3bdc"><testcase classname="tests.test_iter62_partA" name="test_01_pending_refused_then_same_ref_single_rx" time="0.338" /><testcase classname="tests.test_iter62_partA" name="test_02_renew" time="0.198" /><testcase classname="tests.test_iter62_partA" name="test_03_correct_replaced" time="0.295" /><testcase classname="tests.test_iter62_partA" name="test_04_cancel_reason_private" time="0.447" /><testcase classname="tests.test_iter62_partA" name="test_05_verify_unknown_404" time="0.081" /><testcase classname="tests.test_iter62_partA" name="test_06_followup_manual_validation" time="0.710" /><testcase classname="tests.test_iter62_partA" name="test_07_followup_invalid_date_format" time="0.039"><failure message="AssertionError: Impossible date 2099-13-45 accepted&#10;assert 500 in (400, 422)&#10; +  where 500 = &lt;Response [500]&gt;.status_code">s = &lt;requests.sessions.Session object at 0xf83b553e1410&gt;
+
+    def test_07_followup_invalid_date_format(s):
+        r = s.post(f"{BASE_URL}/api/followup/book", json={"patient_id": SEED["pid"], "fee_gnf": 0, "date": "2099-13-45", "start_time": "10:00"})
+        print("invalid date:", r.status_code, r.text[:150])
+&gt;       assert r.status_code in (400, 422), "Impossible date 2099-13-45 accepted"
+E       AssertionError: Impossible date 2099-13-45 accepted
+E       assert 500 in (400, 422)
+E        +  where 500 = &lt;Response [500]&gt;.status_code
+
+tests/test_iter62_partA.py:122: AssertionError</failure></testcase></testsuite></testsuites>

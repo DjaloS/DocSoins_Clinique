@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 83 (go-live adjustments A-D). Backend: 10/10 pytest pass (tests/test_iter83_golive.py): directory visibility rules, visibility/me missing+optional with links, languages sorted on PATCH, no 'languages' in list/search, no language param effect, full delivery history (send / patient opens via shared link / expired 410 / resend with resent_of) and secretary history without opened_at/expires_at/open_status. Frontend (1440 + 360, TEST doctor & TEST secretary): sidebar shows official specialty, languages legend + alphabetical buttons + Autre input, save stores sorted list incl. custom 'Baga' and reloads with Autre prefilled, public page shows 'Langues de consultation : Français, Soussou', directory cards show no languages, visibility chips navigate+scroll (also when already on Mon cabinet and from home), date 'Samedi 7 novembre' on both homes, send history UI (opened / not opened / expired button -> resend -> 'Lien expiré · renvoyé le …'). Problems found: (1) the TOC highlight is wrong for Tarifs, (2) /api/doctors?q= skips the schedule rule, (3) Mon cabinet scrolls sideways at 360px, (4) the secretary's walk-in button text overflows into its padding at 360px.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/doctors?q=…", "issue": "list_doctors does query['$or'] = [name/specialty regex] which OVERWRITES the '$or' key that comes from **HAS_SCHEDULE in _public_query(). So when a name is typed in the /annuaire 'Nom du médecin' box (Directory.jsx sends q), verified doctors with a fee, address and district but NO schedule are listed. Confirmed by evaluating the query dict (schedule rule gone after the q override). It is hidden today only because no such public doctor exists. Fix: wrap it as query = {'$and': [await _public_query(), {'$or': [...]}]}.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "_public_query / admin _visible", "issue": "A whitespace-only specialty/district/address (e.g. '  ') passes $nin [None,''] and truthiness. Strip on save in PATCH /doctors/me, or use a regex such as {'$regex': '\\\\S'}."},
+      {"endpoint": "POST /api/pro signup", "issue": "Languages default to ['Français'] even though the field is now optional ('facultatif'). The doctor never chose it. Consider []."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CabinetView TOC (C2)", "issue": "At 1440x900, scrolling so that Tarifs is at the top highlights 'Sécurité' instead of 'Tarifs'. Opening /medecin?v=cabinet&s=tarifs also ends with 'Sécurité' highlighted (Tarifs top=156px), so the visibility chip 'fee' is affected too. Root cause: in onScroll, the atEnd check (window bottom reached) forces the LAST section. Tarifs, Mon forfait, Mon équipe and Sécurité all fit on the last screen, and the 900ms lock expires before the smooth scroll ends. Profil, horaires, forfait (on click), securite and s=horaires all work. Fix: only fall back to the last section when the user scrolls manually and no target is set; keep the clicked/URL target while it is in view (e.g. lock until the scroll ends via a 'scrollend' event or a longer lock), or pick the section nearest the top instead of the last one.", "selector": "[data-testid=cabinet-toc-tarifs]", "priority": "HIGH"},
+      {"component": "Mon cabinet at 360px", "issue": "The page scrolls sideways: document scrollWidth is 423 for a 360px viewport. Culprits: signature-save-btn (right edge at 423px) inside the Signature card (lg:col-span-2 div, right edge at 413px), and the ScheduleEditor day rows (schedule-day-*, right edge at 392px).", "selector": "[data-testid=signature-save-btn], [data-testid^=schedule-day-]", "priority": "MEDIUM"},
+      {"component": "SecretaryToday walk-in button at 360px (C3)", "issue": "sec-walkin-btn uses padding 10px and font 13px with no overflow (scrollWidth equals clientWidth, 158). However the text 'Sans rendez-vous' ends 7px from the outer edge, so it runs about 4px into the right padding. It is wider than the doctor's button, probably because of the heavier font weight. doctor-walkin-btn is fine (11px). Both buttons are on one line. Fix: use font-medium like the doctor button, or px-2 / gap-0.5.", "selector": "[data-testid=sec-walkin-btn]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Mon cabinet > Horaires > Dates fermées", "issues": ["Uses the browser's native date input (jj/mm/aaaa) instead of the shadcn calendar"]},
+      {"screen": "Doctor dossier (Patients)", "issues": ["Reloading the page loses the selected patient (blank 'Recherchez un patient' state); the patient is not kept in the URL"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter83_golive.py", "/app/test_reports/pytest/iter83.xml"],
+  "action_items": [
+    "Fix list_doctors q override of the HAS_SCHEDULE $or (wrap in $and)",
+    "Fix the CabinetView TOC atEnd logic so Tarifs (and s=tarifs / fee chip) stay highlighted",
+    "Remove the sideways scroll of Mon cabinet at 360px (Signature save button, ScheduleEditor rows)",
+    "Secretary walk-in button at 360px: reduce font weight or gap so the text stays inside the padding"
+  ],
+  "critical_code_review_comments": [
+    "doctors.py list_doctors: query['$or'] collides with HAS_SCHEDULE's $or, so the visibility rules are bypassed when searching by name",
+    "CabinetView onScroll: atEnd → last section wins over the clicked or URL section, and the lock (900ms) is shorter than the smooth scroll",
+    "VisibilityNotice Chip: setTimeout(200) plus a second scroll in the CabinetView params effect means a double scrollIntoView; harmless but redundant",
+    "_public_query whitespace-only values are not rejected"
+  ],
+  "updated_files": ["/app/backend/tests/test_iter83_golive.py"],
+  "success_rate": {"backend": "100% (10/10) – plus 1 code-review bug (q override) not reachable with current data", "frontend": "~85% – C2 Tarifs highlight fails; 360px overflow on Mon cabinet; sec button padding marginal"},
+  "seed_data_creation": "Used tests/iter82_seed.py setup/cleanup (TEST appointments, rx, report, consult, cash, deliveries). The test injected a known token_hash/code_hash and expires_at only into deliveries it created. All were cleaned up (5 deliveries deleted). TEST-doctor languages were restored to [] and address/phone to None. Dr Aminata Diallo was not modified.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run `python tests/iter82_seed.py setup` before tests/test_iter83_golive.py (needs /tmp/iter82_state.json) and `cleanup` after. The send history UI (ConsultCard) is reached via /medecin?v=agenda → open-patient-{aid}; the 'Voir / Envoyer' dialog on the home page has no history. Secretary home is /caisse. Screenshots are in /app/test_reports/iter83/. To recheck C2: at 1440x900 scroll Tarifs to the top, or open ?s=tarifs, and the highlighted item should be cabinet-toc-tarifs.",
+  "rca of the issue": "C2: onScroll computes atEnd = innerHeight+scrollY >= scrollHeight-4 and then forces SECTIONS[last]. Tarifs cannot reach the 160px line before the page bottom, so every scroll that ends at the bottom selects Sécurité. Backend q bug: in a Python dict, query['$or']=... replaces the existing '$or' (HAS_SCHEDULE)."
+}

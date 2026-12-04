@@ -1,0 +1,24 @@
+{
+  "summary": "Iteration 23 — Frontend-only retest with real browser flows. ALL requested features PASS: (1) DMP offline-first draft save+restore after reload; (2) DMP offline queue — note typed offline shows toast 'Hors-ligne : note enregistrée localement (chiffrée)', sync-indicator shows '1 mise(s) à jour en attente · hors-ligne'; after going online sync-indicator shows 'Synchronisé avec succès' and the note appears exactly once; (3) DMP vitals saved and persisted after reload (tension 130/85 and 128/82 round-tripped); (4) Remind button label is 'Rappel SMS' and clicking produces toast 'Rappel SMS SIMULÉ (clés Nimba SMS non configurées)'; (5) Full online payment tunnel: admin enabled flag-video + flag-online-payment, Mariama telemed was already approved, doctor telemed_active already ON, patient booked VIDEO slot on /medecin/0c485e68-b77c-40e5-8703-c0270393a379 -> 'Paiement requis' + online-pay-panel rendered, orange_money + 620000003 -> pending -> SUCCESS on first attempt, patient dashboard shows 'Payé'. Flags fully restored to original (video=false, online-payment=false). Telemed approval was already true (left as-is). (6) Mobile 390px: DMP fully usable, sync-indicator rendered at bottom:80px (y=732/h=32) visibly ABOVE bottom nav bar (confirmed in screenshot).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_23.json"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "OnlinePayPanel polls every 2.5s with hard-coded cap at n>48 (~120s). If network drops during poll the catch swallows errors silently which is fine for UX but worth noting for monitoring.",
+    "syncManager.flush() breaks out of the queue loop on first retryable error without retry/backoff; a persistent 5xx on one record will block subsequent records until next 30s interval. Acceptable for offline-first behaviour but may delay sync.",
+    "offlineQueue.saveDraft silently returns when useLocal=true (localStorage fallback) — doctors on browsers without IndexedDB would NOT have draft persistence after reload. Low priority (modern browsers all support IDB)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (skipped)", "frontend": "100% (6/6 feature scenarios)"},
+  "test_credentials": "doctor dr.diallo@keneya.gn / Passer123!, admin souleymaned441@gmail.com / Keneya2026!, patient patient@keneya.gn / Passer123!",
+  "seed_data_creation": "Booked 1 TEST video appointment for patient@keneya.gn with Dr. Mariama Diallo (mer. 07 oct. 2026 12:30) paid via Orange Money 150 000 GNF (SIMULATED online-pay success). Added vitals (tension 130/85 then 128/82 then 125/80 on mobile) and clinical draft TEST_offline_note_iter23 on the Dossier of the first agenda patient. All flags restored (video=false, online_payment=false). Telemed approval left in its original true state.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Full frontend validation of iter22 features done in iter23. Mariama's doctor ID = 0c485e68-b77c-40e5-8703-c0270393a379. First agenda appt_id used for DMP tests = d5cbee39-b71d-4d1f-8738-655d1aee5d52. OnlinePayPanel renders inline inside MyAppointments cards with testid appt-online-pay-{apptId}; current patient dashboard has no awaiting-payment appointments remaining (the one from this run was paid). Lengo Pay simulation currently returned SUCCESS on first attempt (10% random FAILED branch not exercised); retry UI exists via online-pay-retry-btn.",
+  "rca of the issue": "No bugs found. All iter22 features confirmed working end-to-end in a real browser."
+}

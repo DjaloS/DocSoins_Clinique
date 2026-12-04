@@ -1,0 +1,40 @@
+{
+  "summary": "Tested Lot 1 navigation (DocSoins, staff side). Backend: 8/8 pytest pass (GET /api/documents for doctor and secretary, GET /api/documents/nav, request without login rejected, global search through /api/patients/mine q=bah and zzzz). UI tested at 1440 desktop and 390 mobile, for both the doctor and the secretary. Working: side nav structure and groups, Documents badge=1, active item style (translucent blue + yellow inset border), doctor name absent from the menu, help and logout pinned at the bottom of the full-height nav, cabinet card 'Centre Médical de Kaloum / Kaloum, Conakry'; top bar with search, En ligne pill, bell, avatar, name and specialty; search 'bah' gives 'Aissatou Bah, 34 ans, 622 •• •• 56' and clicking opens her file in Patients for both roles; 'zzzz' shows the exact empty message; Ctrl+K focuses the search, N opens the new appointment dialog for doctor and secretary, Escape closes it; help dialog with 4 steps, step 3 Voir goes to ?v=docs, Compris, Fermer and Esc close it, support shows the 'Numéro WhatsApp du support à renseigner.' toast because the env var is not set; Documents page tabs, type filters and count text are all correct (todo+rec shows the empty state), newest first, state pills, receipt Voir downloads recu_R-TEST-0001.pdf; Signer opens the confirm dialog, and confirming fails as expected because the demo doctor has no n° d'Ordre: toast 'Ajoutez votre n° d'Ordre dans Mon profil pour signer.' and the document stays a draft. Secretary: top bar present, Documents entry in side nav, /caisse?tab=docs shows only the receipt and no type filter, API returns only type rec. Mobile 390: no side nav, bottom nav Aujourd'hui/Agenda/Patients/Caisse/Plus, Plus sheet with Documents '1 à signer', Fermer and help work, no horizontal scroll (scrollWidth 390), top bar on one line with a dot-only pill. Offline (context.set_offline): yellow banner with exact text and '0 saisie en attente', pill switches to 'Hors ligne' (yellow); back online shows the toast 'Connexion revenue, 0 saisie envoyée' (after a 6 s delay) and the banner goes away. Today summary sentence present: '0 patient en salle d'attente, 0 à recevoir.'",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/documents", "issue": "The draft compte rendu ref is built as f'CR-{id[:6]}', so the TEST_ id gives 'CR-TEST_D'. Real uuid ids are fine; this is cosmetic."},
+      {"endpoint": "GET /api/patients/mine?q=", "issue": "An ISO birth date search ('1992-03-14') returns no result; only the French format '14/03/1992' matches. Accept both if users type ISO."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DocumentsPage sign error", "issue": "A failed signature shows 2 toasts: the global api.js interceptor shows the onmg toast with the 'Ouvrir Mon profil' action, and DocumentsPage.sign's catch shows a second toast.error with the same text. Skip the local toast when the interceptor has already handled the onmg error.", "selector": "[data-testid=doc-sign-ok]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Doctor side nav", "issues": ["Cabinet card name is cut off at 1440 ('Centre Médical de …'); allow 2 lines or add a title tooltip"]},
+      {"screen": "Today (no appointments)", "issues": ["Summary reads '0 patient en salle d'attente, 0 à recevoir.' and does not mention the next patient (tomorrow 09 h 00 Mamadou Camara) shown in the Patient suivant card. Consider wording like 'Aucun patient prévu aujourd'hui. Prochain : …'."]},
+      {"screen": "Secretary side nav", "issues": ["Still shows the user's name and role in the menu, and its active style (solid blue) differs from the doctor nav (translucent + yellow border). The spec only explicitly requires this for the doctor; check if the secretary nav should match."]},
+      {"screen": "Secretary Documents", "issues": ["The 'À finaliser 0' tab is always 0 for the secretary because receipts are always signed; consider hiding it"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter109_nav_documents.py", "/app/backend/tests/iter109_peek.py", "/app/test_reports/pytest/iter109.xml"],
+  "action_items": [
+    "Remove the duplicate error toast in DocumentsPage.sign when api.js already shows the onmg toast",
+    "Optional: let the cabinet card name wrap; improve the Today summary when there are 0 appointments and the next one is on another day; accept ISO birth dates in search",
+    "Delete the TEST_ medical_report and receipt the main agent inserted (still present and unchanged; signing failed, so no change)"
+  ],
+  "critical_code_review_comments": [
+    "NetStatus: the reconnect toast with 0 pending only fires after a hardcoded 6 s delay. It works, but feels slow.",
+    "HelpDialog's N shortcut skips when any [role=dialog] is open. Good. The Ctrl+K handler in StaffTopBar is fine.",
+    "documents.py: names lookup only covers reports and receipts; prescriptions use the denormalised patient_name. This is fine."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter109_nav_documents.py", "/app/backend/tests/iter109_peek.py"],
+  "success_rate": {"backend": "100%", "frontend": "97%"},
+  "test_credentials": "dr.diallo@keneya.gn / secretariat@keneya.gn with SEED_USER_PASSWORD",
+  "seed_data_creation": "None created. Used the main agent's TEST_dbe3c47080844144ab65d7442415acf5 (cr draft) and TEST_078f170f486c4edfa34efa0406fc72df (receipt).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Lot 1 nav verified. Demo doctor has no ONMG, so Signer fails with the onmg toast; to test a successful sign, give a TEST doctor an ONMG number. The mobile breakpoint is md 768px, which is a known deviation."
+}

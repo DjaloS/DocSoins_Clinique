@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="4" time="1.306" timestamp="2026-10-29T15:28:12.675757+00:00" hostname="agent-env-cb40734e-fc21-4aec-8902-75de314a3bdc"><testcase classname="tests.test_iter41_extra" name="test_pro_idle_12h_logout" time="0.431" /><testcase classname="tests.test_iter41_extra" name="test_admin_ai_requires_step_up" time="0.246" /><testcase classname="tests.test_iter41_extra" name="test_custom_quota_zero_semantics" time="0.113"><failure message="AssertionError: quota 0 falls back to default: {'available': True, 'used': 10, 'quota': 50, 'warning': False, 'paused': False, 'terms_accepted': True}&#10;assert 50 == 0">ctx = {'doc': {'_id': ObjectId('6ae3660d250c559ab3910664'), 'email': 'test_i41x_9c06ae@example.com', 'name': 'TEST Idle Doc'...H/OFYPieaWHIw1lTeZCVMZia5pBImRT5Gu', 'name': 'Dr. Mariama Diallo', ...}, 'did': '0c485e68-b77c-40e5-8703-c0270393a379'}
+
+    def test_custom_quota_zero_semantics(ctx):
+        db.ai_settings.update_one({"_id": "global"}, {"$set": {"enabled": True, "default_quota": 50}}, upsert=True)
+        db.doctors.update_one({"id": ctx["did"]}, {"$set": {"ai": {"enabled": True, "quota": 0}}})
+        me = requests.get(f"{API}/ai/me", headers=H(ctx["diallo"])).json()
+&gt;       assert me["quota"] == 0, f"quota 0 falls back to default: {me}"
+E       AssertionError: quota 0 falls back to default: {'available': True, 'used': 10, 'quota': 50, 'warning': False, 'paused': False, 'terms_accepted': True}
+E       assert 50 == 0
+
+tests/test_iter41_extra.py:67: AssertionError</failure></testcase><testcase classname="tests.test_iter41_extra" name="test_dlr_webhook_path" time="0.078" /></testsuite></testsuites>

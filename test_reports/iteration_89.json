@@ -1,0 +1,45 @@
+{
+  "summary": "Tested the SEO 'DocSoins pour toute la Guinée' work on the backend and frontend. I created 5 temporary visible TEST-seo-* doctors (Labé x2, Kankan, Conakry/Ratoma, N'Zérékoré) and 1 doctor account, then deleted all of them. Backend: 14/14 pytest pass. Covered: og-image 1200x630, robots.txt, static sitemap, /api/sitemap.xml (public pages, spec+city combos and visible /medecin/{id}; no private paths, no demo doctor), meta cities, ?city filter, popular-searches, /search/places (city then district), search where=Labé (in_place=2) and 'pediatre labe', PATCH /doctors/me city (Kindia saved, Paris gives 400 'Choisissez la ville dans la liste', search cache reset). Frontend checks that pass: home title, description, canonical, og:image and og:url are exact. Private routes are 'noindex, nofollow'; /annuaire and /inscription-pro are 'index, follow'. On /annuaire?specialty=Pédiatre&city=Labé&foo=1 the title is 'Pédiatre à Labé | DocSoins' and the canonical drops foo. Directory subtitle, filter-city options and filter-district (enabled only for Conakry) work. SmartSearch where field shows VILLES then COMMUNES ET QUARTIERS DE CONAKRY; picking Labé and searching 'pediatre' gives the title 'Pédiatre à Labé'. Cards show 'Centre-ville, Labé' and 'Ratoma, Conakry'. Hero place Labé goes to /annuaire?where=Labé and sets the city filter. City and commune chips link correctly. Footer 'Recherches fréquentes' shows real pairs and links to /annuaire?specialty&city. Doctor profile title is 'Dr X, Pédiatre à Labé | DocSoins' and the specialty line is 'Pédiatre · Centre-ville, Labé'. On /inscription-pro, pro-city then pro-commune works (select for Conakry, text input for Labé). In Mon cabinet, profile-city and profile-district switch correctly and saving Mamou/Petel returns 200 with a toast. No long dashes found. Pages at 360px are OK, except a horizontal overflow on the landing page.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/sitemap.xml", "issue": "The base URL comes from the FRONTEND_URL process env (not in backend/.env), while robots.txt and canonicals use https://docsoins.com. If prod FRONTEND_URL is not exactly https://docsoins.com (www or emergent host), the sitemap will list off-canonical URLs. Consider a dedicated PUBLIC_SITE_URL env."},
+      {"endpoint": "/api/doctors/popular-searches", "issue": "Sorted only by count; ties have no secondary sort, so the footer order changes between loads (seen at 1440 vs 360). Add a secondary sort key (specialty, city)."},
+      {"endpoint": "/api/pro/register", "issue": "The unknown-city 400 could not be reached over HTTP because Turnstile runs first ('Vérification anti-bot requise'). Validation code reviewed only (pro.py:47)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Landing 'Médecins disponibles cette semaine' DoctorCard (Discover.jsx)", "issue": "At 360px, week-doctor cards are 31px wider than the viewport (documentElement.scrollWidth=391) and the page scrolls sideways. The card grid needs 'grid-cols-1' and/or 'min-w-0' on the card, and the bottom row (Prochain créneau + 'Prendre rendez-vous') should wrap.", "selector": "[data-testid^='week-doctor-']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Canonical vs title on /annuaire", "issue": "The Hero search goes to /annuaire?specialty=Pédiatre&where=Labé. The title is 'Pédiatre à Labé' but the canonical is /annuaire?specialty=Pédiatre (where is dropped). The filter selects and SmartSearch do not update the URL, so the canonical stays /annuaire while the title says e.g. 'Médecins à Kankan'. Suggest mapping where to city in the URL (navigate with city=) or keeping the URL in sync with the filters.", "affected_selectors": ["[data-testid='hero-search-submit']", "[data-testid='filter-city']"]},
+      {"flow": "SmartSearch results with a city", "issue": "'pediatre' + Labé lists 'Pédiatres (3)', mixing the Labé doctors with a Ratoma, Conakry doctor without any separator (in_place=2). For cities hundreds of km apart, show an 'Ailleurs en Guinée' divider or count only in_place doctors.", "affected_selectors": ["[data-testid='results-doctors']"]}
+    ],
+    "design_issues": [
+      {"screen": "Doctor profile meta description", "issues": ["Reads 'Pédiatre à Centre-ville, Labé', which is awkward French. Prefer 'Pédiatre à Labé (Centre-ville)'."]},
+      {"screen": "/inscription-pro", "issues": ["No page-specific title (default 'DocSoins, santé en Guinée') even though it is in the sitemap. Suggest 'Inscription médecin | DocSoins'."]},
+      {"screen": "/medecin/{unknown id}", "issues": ["The 'not found' page keeps 'index, follow' and the default title (soft 404). Should be noindex."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter89_seo_guinee.py", "/app/backend/tests/iter89_seo_seed.py", "/app/test_reports/pytest/iter89.xml"],
+  "action_items": [
+    "Fix the 31px horizontal overflow at 360px in the landing 'Médecins disponibles cette semaine' cards",
+    "Keep the /annuaire canonical consistent with the title: Hero should navigate with city= (not where=), or setMeta should map where to city; optionally sync the filter state to the URL",
+    "Separate out-of-city doctors in SmartSearch results when a city is chosen",
+    "Use a fixed public site URL (https://docsoins.com) for /api/sitemap.xml in prod, or make sure FRONTEND_URL=https://docsoins.com there",
+    "Add a secondary sort to popular-searches",
+    "Minor: page title for /inscription-pro, noindex on the doctor not-found state, rephrase the profile meta description"
+  ],
+  "critical_code_review_comments": [
+    "search.py CITIES excludes Coyah and Dubréka (they come via CITY_ALIASES/PLACES) while doctors.py CITIES includes them. This works today, but the two lists are kept separately and can drift; derive one from the other.",
+    "CabinetView: switching the city resets district to '' and saving is allowed with an empty district, which silently hides the doctor from the directory (district is required by _public_query). Add client validation.",
+    "Directory 'where' param: a district name (e.g. Ratoma) maps to city=Conakry and district; fine. But a 'where' that matches neither a city nor a district is ignored with no feedback."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter89_seo_guinee.py", "/app/backend/tests/iter89_seo_seed.py"],
+  "success_rate": {"backend": "100% (14/14)", "frontend": "~90% (all requested flows work; 1 responsive overflow, canonical/title mismatch with where=)"},
+  "seed_data_creation": "TEST-seo-1..5 doctors and user test-seo-medecin@docsoins.test (plus 1 auto-created subscription) were created and then deleted with `python tests/iter89_seo_seed.py cleanup`. Verified 0 remain; the DB has only the demo doctor. No admin session was created. No seed or demo data was changed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run `cd /app/backend && python tests/iter89_seo_seed.py setup > /tmp/iter89_cookies.json` (doctor accounts need mfa_enabled=True, otherwise PATCH returns 403), then `REACT_APP_BACKEND_URL=... pytest tests/test_iter89_seo_guinee.py -p no:xdist -o addopts=''`, then run `cleanup`. /inscription-pro never reaches networkidle because of Turnstile; use domcontentloaded. pro-city and filter-city are shadcn Select (click, then role=option); profile-city is a native select."
+}

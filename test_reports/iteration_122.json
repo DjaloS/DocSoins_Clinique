@@ -1,0 +1,59 @@
+{
+  "summary": "Frontend-only click testing of DocSoins Clinique A1a/A1b on the preview at 1920x1080, with a quick mobile check at 390px. Tested: director Team (invite, then cancel; edit a member's roles, then restore), Options (lab module on/off with the nav updating, locked switches disabled), Journal, secretary Visites (filters, walk-in with a new patient, double-click on submit, duplicate-visit error, lab-only visit, ticket popup, 'Parti avant la fin'), doctor quick login with the 'Espace clinique' link, and admin DocSoins Clinique (switch ON, create a clinic). All tested core flows work. One gap against the brief: the director has no 'Visites' menu. Not tested by clicking: the email login form, because Turnstile cannot load in headless Chromium and the submit stays disabled. Director, secretary and admin were logged in with POST /api/auth/login and an empty turnstile_token (the same call the quick-login buttons make), then every action was done by clicking. Not reached: double-click on 'Marquer arrivé', because there was no 'À venir' visit today.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "backend/tests/test_clinic_a1b.py (cleanup)", "issue": "Leaves an orphan visit 261129-001 (id 771e221c-...) for the real demo patient Aboubacar Sylla. Its appointment TEST-A1B-f17f5b was deleted but the visit is still 'Arrivé' in DEMO-CLINIQUE-A. It shows in the secretary list as 'Rendez-vous · Dr Mariama Diallo 23 h 50' and blocks a new visit for that patient today, while dr.diallo's /medecin shows 0 appointments today. I did not delete it because it is not my data."},
+      {"endpoint": "Journal (clinic_audit)", "issue": "Access-denied entries show the raw resource key, e.g. 'Accès refusé : medical_record'. This should be a French label."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ClinicSpace nav (director)", "issue": "The brief expects Accueil, Visites, Activité, Équipe, Options, Journal, but the director gets no 'Visites'. MENUS needs tracking 'w', and both directeur and medecin only have tracking 'r'. Either add a read-only Visites view for tracking 'r' or confirm this is intended.", "selector": "[data-testid=clinic-nav-visites]", "priority": "MEDIUM"},
+      {"component": "ClinicNav mobile", "issue": "The logout and 'Mon espace habituel' block is 'hidden md:block', so a secretary on a phone has no way to log out of /clinique.", "selector": "[data-testid=clinic-logout]", "priority": "MEDIUM"},
+      {"component": "Login email form", "issue": "Submit is disabled until Turnstile returns a token, even for demo accounts. Only Médecin, Secrétariat and Patient have quick-login buttons, so directeur, secretaire.clinique and admin.demo cannot log in by clicking when Turnstile fails, as in automated/headless browsers. Consider adding quick-login buttons for the clinic demo accounts in preview.", "selector": "[data-testid=login-submit-btn]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Clinic toasts", "issues": ["Toaster has richColors and the blue error overrides only apply under body.sec-space. toast.error calls in clinic screens (TeamView cancel, VisitsView ticket, AdminClinicMode toggle) will therefore show in red, which breaks the 'errors in blue' rule. Inline ErrorText is blue (rgb 31,95,209), as verified."]},
+      {"screen": "Admin DocSoins Clinique", "issues": ["The switch description always starts with 'Désactivé : ...', even when the switch is ON, so it reads like a state label.", "The global switch turns off in one click with no confirmation."]},
+      {"screen": "Visites", "issues": ["'Parti avant la fin' cannot be undone and has no confirmation.", "Time format is inconsistent: rows show '01 h 25', while the journal and ticket show '1 h 25'.", "Lab-only visits can still be created while the lab module is OFF (may be intended for an external prescription)."]}
+    ]
+  },
+  "passed_tests": [
+    "Director /clinique: nav Accueil, Activité, Équipe et droits, Options, Journal (no Visites, see issue)",
+    "Invite: toast 'Invitation envoyée', row clinic-pending-<id> appears; cancelling removes it",
+    "Ousmane Kaba: adding the Laboratoire role shows chips Infirmier + Laboratoire; restored to Infirmier only",
+    "Options: lab ON shows the clinic-nav-laboratoire menu, OFF hides it; hospitalization, sms and whatsapp switches are disabled and a forced click does nothing",
+    "Journal: rows show date, author and role, with actions Options modifiées, Membre modifié, Invitation envoyée/annulée, Ticket imprimé, Patient marqué arrivé; no medical content",
+    "Secretary: nav is only Accueil and Visites; filter chips show counts; rows show a status badge; no motif in the UI or in the API payload",
+    "Walk-in: search is required before 'create patient'; a phone search prefills the new-patient form; the doctor is required; double-clicking submit created ONE visit 261129-002 with status 'Arrivé'",
+    "Duplicate visit: blue error 'Ce patient a déjà une visite en cours aujourd'hui dans cette clinique.'",
+    "Lab-only: no doctor select; number 261129-003",
+    "Ticket popup contains 'Clinique de démonstration Kaloum', 261129-003, 29/11/2026 · 1 h 25",
+    "'Parti avant la fin' sets that status; the filter chip count is updated",
+    "Search works with the formats '+224 614 37 00 17', '+224620000003' and by name",
+    "dr.diallo quick login goes to /medecin normally; the 'Espace clinique' link (side-nav-clinic) opens /clinique with 'Mon espace habituel'",
+    "Admin: switch ON, 'TEST-UI Clinique' created (toast, list count 2 to 3, director invite form shown); switch left ON"
+  ],
+  "test_report_links": [],
+  "action_items": [
+    "Decide on and fix the director's missing 'Visites' menu (read-only Visites for tracking 'r')",
+    "Add mobile access to logout in ClinicNav",
+    "Make clinic error toasts blue (add the error/warning overrides outside sec-space, or set a body class in ClinicSpace)",
+    "Clean the orphan visit 261129-001 left by test_clinic_a1b.py and fix that test's teardown",
+    "Show French labels instead of raw resource keys in 'Accès refusé' journal entries",
+    "Optional: confirmation for the global switch OFF and for 'Parti avant la fin'; fix the switch description text; use the same time format everywhere"
+  ],
+  "critical_code_review_comments": [
+    "VisitsView printTicket inserts clinic_name and tracking_number into the popup HTML without escaping. The clinic name is admin/director-editable, so this is a minor XSS risk; escape these values.",
+    "TeamView MemberRow keeps 'val' from its first mount. If another user changes the roles, the edit picker shows stale roles until the page reloads.",
+    "TeamView and AdminClinicMode load failures are swallowed (an empty list is shown, with no error)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "not tested (frontend only)", "frontend": "~90% (all tested core flows pass; director Visites menu missing; mobile logout missing)"},
+  "seed_data_creation": "Created and then deleted by exact id: invite test-ui-28513@docsoins.test, patients TEST_UI Walkin Patient (DS-0012) and TEST_UI Labo Patient (DS-0013), their visits 261129-002 and 261129-003, and the clinic 'TEST-UI Clinique' (id 1e96c0b2-...). Ousmane Kaba restored to infirmier only; lab module back to OFF; global switch still ON. Audit rows and tracking counters from these actions remain, because the journal is immutable.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Login trick: page.request.post('/api/auth/login', {email, password:'Passer123!', turnstile_token:''}), then goto /clinique. Turnstile does not load in headless, so the email form cannot be submitted. The 'Marquer arrivé' double-click is still untested; it needs an appointment of dr.diallo today in DEMO-CLINIQUE-A."
+}

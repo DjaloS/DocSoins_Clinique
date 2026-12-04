@@ -1,0 +1,37 @@
+{
+  "summary": "End-to-end verification of walk-in patients feature (doctor+secretary FindPatient, NewPatientDialog, birth_date required at register, patient profile edit, billing for walk-ins). 13/13 backend pytest tests pass. All 6 frontend scenarios in the review request pass against preview URL.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "NewPatientDialog + other DialogContent instances", "issues": ["Radix a11y warning: 'Missing Description or aria-describedby' on DialogContent. Add <DialogDescription> for screen-reader users (non-blocking, same warning as iteration_7)."]}
+    ]
+  },
+  "critical_code_review_comments": [
+    "PATCH /api/auth/me (auth.py line 190) applies body.model_dump() unconditionally. If a client sends birth_date=null it will overwrite stored birth_date with null. ProfileForm already sends null when empty, and birth_date is required on the form, so acceptable in practice, but consider using exclude_none=True or model_dump(exclude_unset=True) to be safer and support partial updates.",
+    "POST /api/patients (patients.py) generates a synthetic email 'patient-<uuid>@sans-email.nymba' for walk-ins. Walk-in patients therefore cannot log in (random password + non-functional email). This is intentional (walk_in flag + _public hides the email) but documenting the behavior in a comment would help future maintainers.",
+    "Review request mentioned testids 'tab-dmp' and 'tab-rx'; actual testids in DoctorDashboard are 'tab-doctor-dmp' and 'tab-prescribe'. Not a bug but useful context for future tests."
+  ],
+  "action_items": [],
+  "test_report_links": ["/app/backend/tests/run_r4/backend_test.py", "/app/test_reports/pytest/iteration_8.xml"],
+  "updated_files": ["/app/backend/tests/run_r4/backend_test.py"],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (6/6)"},
+  "test_credentials": "Used seeded accounts from /app/memory/test_credentials.md (dr.diallo, secretariat, patient).",
+  "seed_data_creation": "Created ~3 TEST_ walk-in patients via secretary API/UI (TEST Walkin*, TEST Caisse*, TEST UIWalkin*) and 1 TEST_ patient via /auth/register, plus 1 prescription + 1 cash invoice for walk-ins. Cleanup teardown attempted via admin DELETE /admin/users/{id} but endpoint may not exist — test rows may persist in dev DB.",
+  "checked_and_working": [
+    "GET /api/patients/search: 403 for patient role, 400 on empty/short-phone criteria, token-based case-insensitive name match (any order), exact birth_date, digits-only phone ignoring separators, doctor+secretary allowed.",
+    "POST /api/patients: creates walk-in with walk_in=true, email hidden, 409 on duplicate name+birth_date, 403 for patient role.",
+    "POST /api/auth/register now 422 when birth_date missing, 200 when provided and persists birth_date.",
+    "PATCH /api/auth/me updates name/phone/birth_date and persists across GET /me (restored to seeded values after test).",
+    "POST /api/billing/cash accepts walk-in patient_id for staff.",
+    "Doctor DMP tab: find-patient-name + submit returns results, selecting a result loads 'Dossier de Aboubacar Sylla' (dmp-patient-name).",
+    "Doctor Prescribe tab: FindPatient works, rx-selected-patient shows 'Ordonnance pour : Aboubacar Sylla', drug select + rx-save-btn creates prescription with toast 'Ordonnance sécurisée créée' for a patient outside the agenda (verified via birth_date search).",
+    "Secretary Caisse: new-patient-btn opens new-patient-dialog, submitting creates walk-in and prefills cashier-patient-input with full name.",
+    "Patient dashboard tab-profile: profile-form shows profile-name-input/profile-birth-input/profile-phone-input prefilled from /me (1990-05-14, Aboubacar Sylla, +224620000003).",
+    "Register page has required register-birth-input of type=date."
+  ],
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Doctor dashboard tabs are 'tab-doctor-dmp' and 'tab-prescribe' (not 'tab-dmp'/'tab-rx'). FindPatient is rendered inside each doctor tab and inside secretary Caisse (with allowCreate=true). Walk-in patients created via POST /api/patients have walk_in=true and synthetic email. Billing /cash requires doctor_id + amount_gnf + amount_received_gnf. Several TEST_ walk-in patients created during testing may remain in DB; main agent can purge via Mongo query { role: 'patient', name: /^TEST / }."
+}

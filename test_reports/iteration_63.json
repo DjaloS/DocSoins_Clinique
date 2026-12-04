@@ -1,0 +1,40 @@
+{
+  "summary": "Part A retest after iteration_62 fixes (backend + frontend), on an isolated TEST seed doctor (iter57_ui_seed, tag 2360b1). dr.diallo was not touched. All 5 requested items PASS. (1) HIGH fix, resuming a pending correction: I clicked Corriger on v1 (ORD-DA3B8DB341), turned the signature off, saved offline, then went back online, so the item was refused and stayed pending. I turned the signature back on and clicked rx-pending-open. rx-resume-banner and rx-revise-banner ('Correction de ORD-DA3B8DB341 (v1)...') both show, and the button reads 'Valider la nouvelle version'. Signing created exactly ONE v2 (ORD-6EF5136DBC) with the same client_ref and replaces_id=v1. In the DB, v1 is CANCELLED with superseded_by=v2, and its events are ISSUED then CORRECTED. History shows v1 'Remplacée' and v2 'Émise v2'. Screenshot saved. (2) DrugSearch: Acetylcysteine sachets ('poudre pour solution buvable') get unit 'sachet', giving '1 matin, 1 soir (sachet) · 1 boîte de 18 sachets'. Acular collyre gets unit 'goutte', giving '(goutte) · 1 flacon'. (3) RxHistory: replaced prescriptions show 'Remplacée' and cancelled ones show 'Annulée'. rx-cancel-reason-{id} shows 'Motif d'annulation : ...' for cancelled ones only, and the reason is still not public on /verify. (4) followup/book returns 400 'Date ou heure invalide.' for 2099-13-45; 2099-02-30, 2099/01/10 and 'abc' are also refused. The slot count is unchanged, so no orphan slot is left. (5) Regression: the rx-to-sign list shows real names ('Kadiatou Testuisow2360b1' x2). With a single pending item, todo-rx-open opens it directly. A normal pending item resumes (lines restored, no revise banner) and gives 1 prescription per client_ref (3/3 cases). Backend: 13 tests run, 12 pass. The one failure is iter62 test_06, a test artifact: its fixed day+21 16:45 slot was already booked by an earlier accidental parallel run in this session. It is not an app bug. Note: pytest.ini runs tests in parallel (xdist), but these suites share one seed doctor and toggle its signature, so run them with -n 0.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/prescriptions/verify/{code}", "issue": "Still returns the full patient_name publicly (carried over from iter62, privacy). Consider showing initials only."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PrescriptionTab resume banner", "issue": "When the resumed item is a correction, rx-resume-banner says 'cliquez sur « Valider et signer »' but the button reads 'Valider la nouvelle version'. Small wording mismatch.", "selector": "[data-testid=rx-resume-banner]", "priority": "LOW"},
+      {"component": "DrugSearch route for collyre", "issue": "Collyre sets route 'ophtalmique' (taken from the catalog), which is not in ROUTES (it uses 'oculaire'). The select shows a value that is not in the list, so it may display blank or inconsistently. Map 'ophtalmique' to 'oculaire'.", "selector": "[data-testid^=rx-drug-option-]", "priority": "LOW"},
+      {"component": "Drug catalog label", "issue": "Some brand names are cut off at the decimal comma, e.g. 'Acular 0' (should be 'Acular 0,5 %'). This is a catalog import or parsing issue.", "selector": "[data-testid^=rx-drug-option-]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Consultation step 5", "issues": ["The fixed red sync pill still overlaps the preview (known, Part E)."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter63_partA_fixes.py",
+    "/app/backend/tests/test_iter62_partA.py",
+    "/app/test_reports/pytest/iter63.xml"
+  ],
+  "action_items": [
+    "Optional: align the resume banner wording when a correction is being resumed.",
+    "Optional: map the catalog route 'ophtalmique' to 'oculaire' in DrugSearch, and fix catalog brand names cut off at decimal commas (e.g. 'Acular 0').",
+    "Optional: make iter62 test_06 use a random future time so it can be re-run."
+  ],
+  "critical_code_review_comments": [
+    "PrescriptionTab.resume(): replaces is fetched asynchronously. If the doctor clicks 'Valider' before /document resolves, replaces_id is still null for a moment. Consider setting replaces={id: p.replaces_id} synchronously first, then enriching it with the fetched code and version.",
+    "followup.book now validates with strptime before any insert. Correct."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter63_partA_fixes.py"],
+  "success_rate": {"backend": "100% of in-scope tests (12/13 overall; the 1 failure is a test artifact)", "frontend": "100%"},
+  "seed_data_creation": "Ran iter57_ui_seed setup (TEST doctor test-ui57-doc-2360b1 + patient Kadiatou TESTUISOW2360b1). Everything was cleaned with /tmp/clean61.py and then iter57_ui_seed cleanup: 21 prescriptions, 31 events, 1 slot, 1 appointment, 1 subscription, audit/access logs, 1 notification, the doctor and 2 users. A scan of the leftovers found nothing. Turnstile keys were not changed (JWT cookie bypass). The signature was always restored before cleanup.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Same approach as iter62: 'python tests/iter57_ui_seed.py setup', then 'token > /tmp/tok.txt'. In browser_automation, load the helpers with g={}; exec(open('/tmp/ui62.py').read(), g) (a plain exec does not expose the names). Pending items: turn the signature off (/tmp/sig61.py off), set_offline(True), click rx-save-btn, set_offline(False) and wait about 5 s, then turn the signature back on. Run pytest with -n 0. Collyre drug id: 3603ee7a-77ea-47ac-aa09-fd8e7b6b9fc6 (Acular). Sachet: 4b7dd7f2-19dc-4873-877f-53330bf3e24c."
+}

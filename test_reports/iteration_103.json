@@ -1,0 +1,47 @@
+{
+  "summary": "Tested the 9 requested items end to end (backend pytest plus real browser at 1440/390/360) using TEST- accounts and 5 TEST_ appointments. All test data was deleted afterwards. Backend: 10/10 pytest pass. Frontend: everything requested works except two things. (1) Relogin could not be completed: preview uses the REAL Cloudflare Turnstile site key, which shows an interactive checkbox. It does not auto-pass as the brief assumed. So the dialog closing and the pending save succeeding after relogin were NOT verified. (2) Reloading during a consultation lands on an empty Patients search with no resume card. Passed: the consultation draft is saved every 10 s and on each step change ('Enregistré à 12 h 28'). On network failure it shows 'Non enregistré, nouvel essai…', then recovers to 'Enregistré à …'. Resume card on Aujourd'hui: bg rgb(244,248,255), border #1F5FD1, 'Commencée à 12 h 28 · arrêtée à « Ordonnance » (5 sur 8) · tout est enregistré'. Reprendre in a fresh browser context restores the step, motif, notes, diagnosis and the prescription line (Claradol 500 mg), so the server-side draft works across devices. Today row badge 'En cours'. Abandon: dialog, card removed, GET /api/consult-drafts returns []. Session expired (cookies cleared): centered dialog at 1440, bottom sheet at 360/390 for doctor, patient and secretary. Identifier prefilled, typed text kept, URL unchanged, no 'Non authentifié' anywhere; disabled reasons 'Saisissez votre mot de passe' then 'Vérification en cours…'. No subscription-card. plan-reminder 'Essai jusqu'au 22/11.' + 'Choisir un forfait' at +5 days, absent at +30 days. Mon forfait plan-current and plan-trial-info 2 mois (60 jours); Plus has more-plan. Doctor patient file: + Rendez-vous, Consultation, tabs 'À venir (2)'/'Passés (3)', Déplacer/Annuler, badges Absent/Annulé/Terminé, Documents for completed. Secretary file is the same without the Consultation button. Patient Mes rendez-vous: tabs À venir (1)/Passés (4), '+ Prendre rendez-vous' right of the title, card with doctor, specialty, date/time, fee and Ajouter à mon agenda/Déplacer/Annuler. Past list has Documents, Annulé badge and Reprendre rendez-vous; at 360 the bottom nav stays and there is no horizontal scroll. Flags are SVG (fi fi-gn with background-image gn.svg) with no emoji. Disabled reasons on /login phone and email tabs and on /register are correct. Country list at 360/390 is a full-width bottom sheet with search and Fermer, scrollWidth equals the viewport and scrollX is 0. At 1440 it opens under the field (384px wide). Autofill CSS rule is present. /api/config trial_days is 60. ensure_subscription gives a new trial of about 60 days and leaves existing subscriptions unchanged (checked in-process). Wording on /inscription-pro, landing FAQ, /aide and Mon forfait is updated.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/consultations/finish", "issue": "consult_drafts.delete_one runs before the consultation is actually written, right after the PROCESSING insert (routers/consultations.py ~line 99). If the rest of finish fails, the server draft is already gone. Move the deletion to after the DONE update."},
+      {"endpoint": "PUT /api/consult-drafts/{patient_id}", "issue": "There is no size limit on the data dict. Also no check that patient_id is a real patient the doctor cares for, and patient_name is taken from the client. Add a max payload size and a light existence/care check."},
+      {"endpoint": "GET /api/appointments/mine vs GET /api/appointments/patient/{id}", "issue": "Today's appointment with status ARRIVED (23:00, later today) is upcoming in the staff patient file (statuses PENDING/CONFIRMED/ARRIVED). For the patient, ACTIVE_STATUS is only PENDING/CONFIRMED, so it shows under 'Passés' with 'Reprendre rendez-vous' and no status badge."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DoctorDashboard reload during consultation", "issue": "Reloading inside a consultation keeps ?v=patients and shows an empty patient search. No resume card and no patient is shown, so the doctor must think to click Aujourd'hui. The resume card on the Patients tab only appears after a patient is selected (myDraft). Fix: show the drafts/ResumeConsultCard on the empty Patients state, or keep the patient id/consulting state in the URL.", "selector": "[data-testid=patient-search-input]", "priority": "MEDIUM"},
+      {"component": "ActionBar consult-draft-status", "issue": "While the session is expired and the PUT is waiting for relogin, the bar still says 'Enregistré à 12 h 29' even though newer typing is not saved. Show 'Non enregistré, nouvel essai…' or 'En attente de reconnexion' while waiters are pending.", "selector": "[data-testid=consult-draft-status]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Relogin after session expiry", "issue": "Preview uses the real Turnstile site key (REACT_APP_CLOUDFLARE_TURNSTILE_SITE_KEY=0x4AAAAAAFQzct...). It shows an interactive 'Vérifiez que vous êtes humain' checkbox, which never produced a token in headless Chromium. relogin-submit stays disabled ('Vérification en cours…'). Not verified: dialog closing after relogin, the queued PUT /consult-drafts succeeding, and the 2FA step. Even demo accounts, which the backend lets skip Turnstile, cannot relogin, because the frontend button needs a captcha token.", "affected_selectors": ["relogin-turnstile", "relogin-submit"]}
+    ],
+    "design_issues": [
+      {"screen": "Aujourd'hui resume card", "issues": ["'Abandonner' has red text with a grey border (#E2E8F0). The spec says 'red text outline', so a red/rose border may be expected.", "The today row button still says 'Commencer' and the next-patient card says 'Commencer la consultation' for a patient whose draft is 'En cours'. 'Reprendre' would be clearer (both still restore the draft)."]},
+      {"screen": "Patient file", "issues": ["The doctor patient file shows no phone number, while the secretary file shows a raw '+224600000999' with no formatting."]},
+      {"screen": "Patient Mes rendez-vous", "issues": ["Cabinet/address could not be checked visually: the TEST doctor has no clinic or address in the DB. The code renders a.clinic_name and a.clinic_address.", "Past no-show has no 'Absent' badge in the patient view (only Reprendre rendez-vous)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter103_drafts_session.py", "/app/backend/tests/iter103_seed.py", "/app/test_reports/pytest/iter103.xml"],
+  "action_items": [
+    "Decide how relogin should work in preview (e.g. Turnstile test site key in preview, or bypass Turnstile in the relogin dialog for demo accounts), so 'relogin -> pending save succeeds' can be checked; currently unverified",
+    "Show the resume card (or reopen the consultation) after a reload on ?v=patients",
+    "In consultations.finish, delete the draft only after the consultation is saved",
+    "Show a not-saved state in the ActionBar while a save is waiting for relogin",
+    "Align ARRIVED handling between the patient 'Mes rendez-vous' list and the staff patient file",
+    "Optional: limit draft payload size; red border on Abandonner; 'Reprendre' label on today row when a draft exists"
+  ],
+  "critical_code_review_comments": [
+    "routers/consultations.py finish: draft deleted before persistence (see backend minor)",
+    "routers/consult_drafts.py: no payload size cap and no care check on patient_id",
+    "SessionGuard: the warning logic is correct by review (warn when expiresAt - now < 5 min, session-stay-btn calls refreshSession, and expiry calls logout then markExpired). The warning was not observed live (12 h wait).",
+    "api.js 401 interceptor: tries refresh, then waits for relogin and retries. Verified there is no raw 'Non authentifié' toast for doctor, patient or secretary."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter103_drafts_session.py", "/app/backend/tests/iter103_seed.py"],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "~92% (relogin completion blocked by Turnstile; 1 medium UX issue on reload)"},
+  "test_credentials": "TEST- accounts from tests/test_accounts.py (password TestDocSoins2026!), created at the start of this run and deleted at the end (users, doctors, subscription, secretariat_options, record_access_log, by id). Demo accounts were not changed.",
+  "seed_data_creation": "tests/iter103_seed.py setup created 5 TEST_iter103 appointments for TEST-doctor/TEST-patient. 'clean' deleted them and the draft. The TEST doctor subscription was edited temporarily, then removed together with the TEST accounts. The in-process ensure_subscription check used user_id TEST_iter103_sub_user and was deleted.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "To rerun: cd /app/backend && python tests/test_accounts.py token doctor > /tmp/doc_tok; same for secretary > /tmp/sec_tok and patient > /tmp/pat_tok. Then python tests/iter103_seed.py setup, then pytest tests/test_iter103_drafts_session.py -p no:xdist -o addopts=''. Afterwards run iter103_seed.py clean and delete the TEST accounts by id. For UI cookies use tests/iter101_tok.py <uid>. Turnstile is real in preview; /login needs domcontentloaded. Not verified yet: relogin completion plus the pending save, 2FA in relogin, and the 5-min warning dialog live."
+}

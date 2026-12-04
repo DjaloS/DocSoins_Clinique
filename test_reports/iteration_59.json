@@ -1,0 +1,32 @@
+{
+  "summary": "PART 2 consultation/prescription rebuild, frontend only, with the iter57 UI seed (doctor cookie). Everything requested passes. (1) Banner: initials KT, name, '41 ans · poids non renseigné', grey 'Aucune allergie connue', 'Voir le dossier complet'. 8 horizontal tabs, only ONE section[consult-step-*] is shown at a time. Next walked 1->8 correctly. Step 8 shows consult-finish-btn with no next button. Prev goes from 8 to 7. Tabs switch steps. No 'Enregistrer le brouillon'. Bar text 'Enregistré automatiquement à 20 h 21'. (2) rx-form-column width: 734px at 1440 and 660px at 1366, matching the main agent. At 1100 the grid is off: column 754px, full width. (3) Below 1200px (1100 and 360), rx-preview-btn is visible and opens rx-preview-panel (400px wide at 1100, full width at 360). Escape closes it. At 1440 the button is hidden and the inline preview shows. (4) At 360, steps 1-8 have no horizontal overflow (scrollWidth 360), there are no overflowing elements in step 5, and no rx-item-0 button is under 44px. (5) Adding medicines end to end at 1366: a catalog search 'Paracet' picked Claradol 500 mg, then 3 prises, 5 j and après le repas. Quantity showed '1 boîte (boîte de 16 · 15 comprimés nécessaires)'. The summary line and rx-preview-item-0 updated. A second free-text line 'TEST_Sirop maison' got a HORS BASE badge. Validate -> toast 'Ordonnance enregistrée (chiffrée)' and consult-rx-count shows 1. (6) consult-action-bar is at x=240, width 1200 at 1440 and 1126 at 1366. On mobile it is at x=0 and sits above the bottom nav. After scrolling to the bottom, rx-save-btn is fully above the bar. No footer on /medecin?v=patients or ?v=forfait at 1440 or 360. (7) Filled the motif, then Terminer from step 8 -> toast 'Consultation enregistrée et clôturée — ordonnance envoyée'. DB: 1 consultation DONE, 1 prescription ISSUED. Labels are 15px and nowrap. Drug/Forme/Voie widths are 333/167/167 (50/25/25). 'Pendant combien de jours ?' and 'Quand ?' sit side by side. The interactions note is present.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "RxLine dictation button", "issue": "Button label is 'Dicter'. The spec asks for 'Dicter la posologie'.", "selector": "[data-testid=rx-dictate-0]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "StepTabs at 1440/1366/360", "issues": ["The nav overflows (scrollWidth 1208 vs client 1060 at 1366). 'Encaissement' is cut off at 1440 and hidden at 1366, with no scroll hint. When a step is selected with the next button, the active tab is not scrolled into view: on step 8 at 1366 only the '8' badge is visible. Suggestion: call scrollIntoView({inline:'nearest'}) on the active tab, or reduce the tab padding/gap."]},
+      {"screen": "Encaissement step 1366", "issues": ["The 'Actions envoyées' sync pill (bottom-right, fixed) covers the right end of the 'Montant reçu' input just above the action bar."]},
+      {"screen": "Rx form 1366/1440", "issues": ["The drug search placeholder is truncated ('Rechercher un médicament (DCI ou nor…'). Suggestion: a shorter placeholder."]},
+      {"screen": "Mobile 360", "issues": ["Both the 'Étape X sur 8' progress bar and the tabs are shown (redundant but OK). The prev button is icon-only, which is acceptable."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Rename the 'Dicter' button to 'Dicter la posologie' (RxLine.jsx line 135) if the spec wording is required",
+    "Scroll the active step tab into view in StepTabs (ConsultLayout.jsx), because 'Encaissement' is cut off at 1366/1440",
+    "Optional: keep the sync pill from covering the content above the consult action bar"
+  ],
+  "critical_code_review_comments": [
+    "The ConsultationScreen.jsx comment at line 74 still describes the old left-column/accordion layout",
+    "The PrescriptionTab embedded mode fetches /records/{id} again even though ConsultationScreen already has the record (duplicate request)"
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "100% of requested checks (1 minor wording mismatch)"},
+  "seed_data_creation": "Used the existing /tmp/iter57_ui.json seed. Cleaned it up with 'python /app/backend/tests/iter57_ui_seed.py cleanup' (rx 1, consult 1, users 2 removed).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'python /app/backend/tests/iter57_ui_seed.py setup' then 'token' (cookie access_token). Search the patient by the last 12 chars of pname in patient-search-input. Step tabs: consult-step-link-N. Sections: consult-step-N. Screenshots: /app/test_reports/part2_{1440,1366,360}.jpeg."
+}

@@ -1,0 +1,33 @@
+{
+  "summary": "Iteration 29 — Re-verified real Cloudflare Turnstile + Google OAuth with authorized domains, and validated new 'Accueil personnalisé' NextAppointment card on patient dashboard. Backend pytest 6/6 PASS (/app/backend/tests/test_iter29_turnstile_next_appt.py): (a) POST /api/auth/login without turnstile_token → 400 'Vérification anti-bot requise'; (b) POST /api/auth/login with fake token 'XXXX.DUMMY.TOKEN.XXXX' → 400 'Vérification anti-bot échouée, réessayez' (real Cloudflare secret 0x4AAAAAAFQzct… active and rejecting invalid tokens as expected); (c) POST /api/auth/register without turnstile_token → 400; (d) JWT minted for patient@keneya.gn (HS256 with JWT_SECRET) returns 200 on /api/auth/me and /api/appointments/mine with all fields expected by NextAppointment.jsx (date, start_time, doctor_name, status, is_upcoming). Frontend (Playwright on preview URL): (1) /login — [data-testid=login-turnstile] renders the Cloudflare widget visually ('Vérifiez que vous êtes humain' checkbox + CLOUDFLARE Confidentialité • Aide branding — screenshot confirmed), NO '110200' domain error anywhere in body (previously present in iter28); same confirmed on /register and /inscription-pro (body has_110200 = false everywhere). (2) [data-testid=google-login-btn] click opens a popup to accounts.google.com/v3/signin/identifier with client_id=432709913831-… and origin=https://docsoins-preview--3xiep77t.preview.emergentagent.com — displays 'Sign in to continue to sante-guinee.preview.emergentagent.com'. NO origin_mismatch, NO redirect_uri_mismatch — Google Cloud OAuth origins/redirects are properly authorized. (3) /patient (access_token cookie httpOnly+secure+SameSite=None injected): [data-testid=patient-avatar-initials]='AS' is visible AND next to it [data-testid=next-appt-card] renders with [data-testid=next-appt-when]='Demain' (correct — appt dated 2026-10-08, today = 2026-10-07), [data-testid=next-appt-datetime]='jeu. 08 oct. 2026 · 09:30', [data-testid=next-appt-doctor]='Dr. Aissata Barry — Gynécologie-Obstétrique'. First card in 'Rendez-vous à venir' list matches identically (same date/time/doctor). Layout: desktop 1920 — same_row=true, card_left=1264 > avatar_right=400 (card on right ✓). Mobile 390 — stacked_below=true (card_top=237 >= avatar_bottom=207), hor_overflow=false (no horizontal overflow ✓).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter29_turnstile_next_appt.py",
+    "/app/test_reports/pytest/iter29.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "NextAppointment.jsx correctly filters status !== 'RESCHEDULED' AND is_upcoming AND isUpcomingAppt(a), then sorts by date+start_time and takes [0]. This is consistent with 'Rendez-vous à venir' list (verified in UI).",
+    "whenLabel(iso) uses dayDiff with local midnight — for iso today returns 0 → 'Aujourd''hui' (ok via d<=0), 1 → 'Demain', else 'Dans N jours'. Note: ambiguity for same-day late evening — acceptable per spec.",
+    "UserAvatar.jsx has referrerPolicy='no-referrer' for Google avatar — prevents Google blocking the request. Good. Falls back to initials gracefully onError. testId pattern '{testId}-initials' matches spec.",
+    "PatientDashboard.jsx header uses flex-col on mobile → flex-row sm:items-center sm:justify-between — matches required 390px/1920px behavior.",
+    "Turnstile.jsx uses render=explicit + size='flexible' + language='fr' — proper. Resets on reset() for one-time token lifecycle. error-callback clears token, so if domain still has issue, submit is blocked (good UX guard).",
+    "GoogleButton.jsx opens popup via GIS initTokenClient (access_token flow) with prompt='select_account' — verified popup lands on accounts.google.com with no origin_mismatch. OK.",
+    "bot_guard.verify_turnstile: when CLOUDFLARE_TURNSTILE_SECRET_KEY is set, raises 400 'Vérification anti-bot échouée, réessayez' on failed verification. Confirmed real secret is live and rejects fake tokens."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter29_turnstile_next_appt.py",
+    "/app/test_reports/iteration_29.json"
+  ],
+  "success_rate": {"backend": "100% (6/6)", "frontend": "100% (all assertions verified)"},
+  "test_credentials": "patient@keneya.gn / Passer123! (seed); JWT_SECRET from /app/backend/.env used to mint access token for Playwright cookie injection.",
+  "seed_data_creation": "None. Patient already had 6 upcoming appointments; no additional appointment created or deleted. No TEST_ users created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Real Cloudflare keys (site=0x4AAAAAAFQzctUwUXullmHt, secret=0x4AAAAAAFQzct80Qnfts75Y9ChyrbCnolY) and Google Client ID 432709913831-… are now authorized for domain sante-guinee.preview.emergentagent.com. Backend login/register anti-bot tests cannot use real widget tokens headlessly, but can verify the 400 error paths (missing token / fake token). To mint patient JWT for frontend testing: load_dotenv('/app/backend/.env'); payload={sub, email, role:'patient', ver:token_version, is_profile_incomplete:false, type:'access', exp:now+3600}; jwt.encode(payload, JWT_SECRET, 'HS256'). Inject as cookie 'access_token' with httpOnly+secure+sameSite=None on preview domain. NextAppointment contract: GET /api/appointments/mine returns items with {date, start_time, doctor_name, specialty, mode, clinic_name, status, is_upcoming} — selectors next-appt-card / next-appt-when / next-appt-datetime / next-appt-doctor / next-appt-empty / next-appt-loading."
+}

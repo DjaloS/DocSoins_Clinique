@@ -1,0 +1,33 @@
+{
+  "summary": "Iteration 50 (finitions avant mise en ligne). Backend 5/5 pytest passed: plans online_payment=false, renew returns 503 + offline message, admin manual activation (403 for non-admin, 404 unknown doctor, 422 validation, extends expires_at by exactly 30 days, email_log kind=receipt status=sent, history listing). Frontend: login page has no green (#0A6E4F/#00432A/#E6F4EE) in computed styles, Google button white + 1px border + 12px radius + 48px; FOUND & FIXED submit button height bug (36px on >=640px instead of 48px). ?email= prefill OK; AcceptInvite → /login?email=<invite> with email prefilled OK. Admin Secrétariat dates: text inputs placeholder JJ/MM/AAAA, typing 01122026 → 01/12/2026, PUT start_date 2026-12-01, persists after reload, restored to null. Homepage 'Bientôt' badges bg rgb(255,231,176) / text rgb(11,58,92). Secretary nav: only one item highlighted on /caisse and /caisse?tab=journal (journal tab active). Doctor Mon forfait: plan-offline-pay + mailto plan-contact shown, no plan-pay button, plan-pay-methods text correct. Admin manual activation UI: toast 'Forfait activé — reçu REC-… envoyé par e-mail', history line appears. Regression: Mon équipe page, admin Secrétariat save, secretary access-denied on /medecin all OK.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Login submit button", "issue": "FIXED: Button default variant 'h-12 sm:h-9' — twMerge keeps sm:h-9 so className h-12 only applied <640px; desktop height was 36px vs Google 48px. Added sm:h-12 in Login.jsx. Same pattern likely affects other <Button className='h-12'> usages (36 files use h-12) on desktop.", "selector": "[data-testid=login-submit-btn]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Login (after invitation accept) + all pages", "issues": ["Sonner success toasts render green (green check/text) — appears on the login page after 'Compte créé : connectez-vous', conflicting with 'no green on login' requirement."]},
+      {"screen": "Secretary Journal de caisse / lib/format.js:16", "issues": ["Date displayed 'ven. 06 nov. 2026' (weekday short + month short) rather than JJ/MM/AAAA; TodayView.jsx:76 also uses long format (acceptable as a heading, but check requirement 'JJ/MM/AAAA everywhere')."]},
+      {"screen": "Admin > Formules > Activer un forfait à la main", "issues": ["Submit button label 'Activer et envoyer le reçu' is clipped at 1920px in its grid cell", "History line shows plan id 'CABINET' instead of plan display name 'Cabinet & Spécialiste'"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter50_finitions.py", "/app/test_reports/pytest/iter50.xml"],
+  "action_items": [
+    "Audit other <Button className='h-12 …'> usages for the sm:h-9 override (add sm:h-12 or change button default variant)",
+    "Optional: style sonner success toast in DocSoins blue (no green)",
+    "Optional: use JJ/MM/AAAA in lib/format.js weekday formatter used in Journal de caisse",
+    "Minor: widen/shorten manual-submit button label; show plan name in manual history"
+  ],
+  "critical_code_review_comments": [
+    "DateInputFR: partial/invalid input (e.g. '01/12') silently keeps the previous ISO value, so a save may persist an old date the user thought they changed — consider flagging invalid input",
+    "secretariat_smoke.py fails (TypeError on inv None) when shot_cookies.py has already created test_secretaire (seats 2/2 → invite 409); delete test_secretaire before running the smoke",
+    "Setting a future start_date on admin Secrétariat immediately suspends the doctor's existing secretaries (expected, logged in team_log) — admin UI gives no warning"
+  ],
+  "updated_files": ["/app/frontend/src/pages/Login.jsx", "/app/backend/tests/test_iter50_finitions.py"],
+  "success_rate": {"backend": "100%", "frontend": "100% of requested checks (1 bug found and fixed)"},
+  "seed_data_creation": "None persisted. Restored dr.diallo subscription (CABINET, ACTIVE, 2027-05-28T12:00:00+00:00), deleted the 2 MANUAL subscription_payments created, reset secretariat start_date to null, deleted test_secretaire@example.com, test_inv_ui@example.com + its invite, and the 6 team_log lines created by tests. email_log receipt/invite entries left (log only).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use python tests/shot_cookies.py → /tmp file, set cookie access_token. Run backend tests with `-n 0`. Prescription PDF signature and Patient Banner due date (optional) were not tested via UI. No deploy, MFA not touched."
+}

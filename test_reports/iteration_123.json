@@ -1,0 +1,43 @@
+{
+  "summary": "Frontend only, DEMO-ATLA 'Clinique Atlantique'. Sessions created with cookie tokens (/app/tests/gen_atla_tokens.py, which also refreshes last_seen_at). A script checked every menu page of every profile at 390 and 768 px. It tests document.documentElement.scrollWidth <= innerWidth and looks for any element whose getBoundingClientRect().right > innerWidth+1. Elements inside a horizontal scroll container that stays on screen, and the folded side menu, are ignored. To make sure the check works, I injected a 600 px div at 390 px and it was flagged as 'dépasse'. Result: 0 'dépasse' across 60 page × profile × width combinations, including the opened message detail and the pharmacy délivrance page. 1) Messages: the 'TEST_Message long' card fits on screen for all 5 profiles at both widths. It ends at x=361 at 390 px and x=723 at 768 px. The preview is exactly 2 lines (height 39 px for a 19.5 px line height), cut off with '…'. Clicking it opens msg-detail-text with the full text (60 X + 'mobile') and nothing overflows. I checked the 390 px screenshots for sylla, kane, bah, keita and sow. 2) Sylla: her list holds only TEST_Message long. There is no 'Rendez-vous de contrôle' message in the UI, and the DB has 0 notifications matching that text for her. The code at clinic_loop.py:247 now notifies only _members(p, ['secretaire']). 3) Équipes card: in the real data every service, Infirmerie included, is at 2 / 3, not 3 / 3 as the brief says (2 active infirmiers, no pending invites, seats.infirmerie=3). So the 'Complet' state cannot be seen with the current data. I tested it by changing only the /api/clinic/direction/dashboard response in the browser (infirmerie used=limit), with no data created. For kane and sylla, dir-team-count-infirmerie shows '3 / 3 · Complet' in rgb(78,97,120) = #4E6178, and the other services stay #0B3A5C. No red.",
+  "overflow_table": {
+    "columns": "page | profil | 390 px | 768 px",
+    "rows": [
+      "Tableau de bord | kane | OK | OK", "Coordination | kane | OK | OK", "Patients | kane | OK | OK", "Messages (+détail) | kane | OK | OK", "Équipe et droits | kane | OK | OK", "Options | kane | OK | OK", "Aide | kane | OK | OK",
+      "Tableau de bord | sylla | OK | OK", "Coordination | sylla | OK | OK", "Patients | sylla | OK | OK", "Messages (+détail) | sylla | OK | OK", "Équipe et droits | sylla | OK | OK", "Options | sylla | OK | OK",
+      "Salle | bah.infirmerie | OK | OK", "Patients | bah.infirmerie | OK | OK", "Messages (+détail) | bah.infirmerie | OK | OK", "Équipe | bah.infirmerie | OK (tableau overflow-x volontaire) | OK (tableau overflow-x volontaire)",
+      "Analyses | keita.labo | OK | OK", "Patients | keita.labo | OK (conteneur overflow-x-auto volontaire) | OK", "Messages (+détail) | keita.labo | OK | OK", "Équipe | keita.labo | OK (tableau overflow-x volontaire) | OK (tableau overflow-x volontaire)",
+      "Ordonnances | sow.pharmacie | OK | OK", "Délivrance (ouverte, non confirmée) | sow.pharmacie | OK | OK", "Patients | sow.pharmacie | OK | OK", "Messages (+détail) | sow.pharmacie | OK | OK", "Équipe | sow.pharmacie | OK (tableau overflow-x volontaire) | OK (tableau overflow-x volontaire)", "Aide | sow.pharmacie | OK | OK"
+    ],
+    "intentional_horizontal_scrollers": [
+      "Équipe page (infirmier/labo/pharmacie): DIV.overflow-x-auto.rounded-xl.border holding the members table. At 768 px the 'Actions aujourd'hui' column is cut off and needs a sideways scroll.",
+      "keita.labo Patients at 390 px: a DIV.overflow-x-auto (list or table)."
+    ]
+  },
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Header at 390 px (keita.labo, sow.pharmacie)", "issues": ["The long role label ('Responsable du laboratoire · responsable', 'Pharmacien · responsable') pushes the user name onto its own centred line, leaving the bell alone on the first row. Nothing overflows, but it looks unbalanced. This existed before this fix."]},
+      {"screen": "Équipe (service spaces) at 768 px", "issues": ["The members table needs a sideways scroll to show the 'Actions aujourd'hui' column (intentional overflow-x-auto container)."]}
+    ]
+  },
+  "test_report_links": ["/app/tests/gen_atla_tokens.py"],
+  "action_items": [
+    "No blocking issue.",
+    "Data note: Infirmerie is 2 / 3 in DEMO-ATLA, not 3 / 3. The '· Complet' grey state was checked only by changing the API response in the browser. If you want it visible in the demo, a third infirmier or a pending invite is needed (I did not create one).",
+    "Observation: kane has an old notification 'Secrétariat : demande 3 vers 4 places acceptée : 4 places', but seats.secretariat=3 and the card shows 2 / 3. This is probably left over from an earlier reset. Please check if it matters."
+  ],
+  "critical_code_review_comments": [
+    "NurseMessages.jsx: the min-w-0 chain, line-clamp-2, [overflow-wrap:anywhere] and grid minmax(0,1fr) are correct.",
+    "DirBoard.jsx SideCards: t.used >= t.limit gives text-[#4E6178] plus ' · Complet'. Correct.",
+    "clinic_loop.py:247: the follow-up notification goes only to 'secretaire'. Correct."
+  ],
+  "updated_files": ["/app/tests/gen_atla_tokens.py (new test helper only)"],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "100%"},
+  "seed_data_creation": "None. No data was created or deleted. TEST_Message long notifications were left in place. Opening a message detail did not mark it read (the 'Marquer comme lu' button was not clicked). users.last_seen_at was refreshed for the 5 accounts so the token sessions would work. Sylla's rights were not changed. No prescription was delivered.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run 'cd /app/backend && python3 /app/tests/gen_atla_tokens.py' to write /tmp/atla_tokens.json (access/refresh cookies for the 5 DEMO-ATLA accounts). The overflow checker was /tmp/ovf.js, with its loop in /tmp/ovf_lib.py, loaded in browser_automation through exec(open(...).read(), {'page': page}). At 390 px open nurse-menu-open before each nurse-nav-* item. At 768 px (md) the sidebar is always shown."
+}

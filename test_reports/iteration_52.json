@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 52 tested the admin redesign (doctor-space style) on the backend and the frontend. Backend: new pytest file with 10 tests, all passing: /api/admin/stats (KPIs, todo, revenue_by_district without '—'), doctors-without-onmg, onmg-reminder (200, email_status=sent, onmg_reminded_at set, audit ONMG_REMINDER logged), 404 for an unknown doctor, 401/403 without admin, plus regression on 6 admin GET endpoints. Frontend at 1920px: side nav #0B3A5C shows all 17 items, each opens ?s=<key> with the right admin-section-title, and header, footer and bottom nav are hidden. Dashboard: 6 KPIs, separate doctor-revenue card '839 020 GNF', chart 280px high with a 'Quartier non renseigné' bar and no map. The 4 'À traiter' items navigate to applications, secretariat, manual and onmg. The stat and todo blocks appear only on the dashboard. Sans n° d'Ordre: after temporarily blanking dr.diallo, the row appears, 'Relancer par e-mail' shows the toast 'Relance envoyée par e-mail' and the row then reads 'relancé le 06/11/2026'; ONMG restored to DEMO-0001. Fonctionnalités text is correct, and no Téléconsultation/Vidéo text appears in any of the 17 sections. 'Vérification des cabinets' heading and the applications sentence are correct. Tarif column uses Poppins with '50 000 GNF'. Option Secrétariat start and end fields show 'Selon le forfait'; the calendar is in French (lu..di, novembre 2026); picking a day fills 15/11/2026 and closes the popover; not saved, and the field is empty after reload. Computed styles of Tous les médecins, Cabinets, Mon équipe and Journal contain no grey-green. Mobile 360px: mobile bar and burger work; selecting an item navigates and closes the menu; the X button closes it; scrollWidth is 360 on dashboard, all, secretariat and clinics. Homepage 360px: the pay-CASH icon is inside its card (only the intended -top-2.5 badge sits above it). Regression OK: Formules, Activer un forfait (form present, not submitted), Moyens de paiement (5 switches), Notifications, Mon équipe list, and Journal shows the access-restricted message (expected).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/admin/stats vs /api/admin/doctors-without-onmg", "issue": "Inconsistent rule for 'no ONMG': stats counts whitespace-only onmg_number as missing (.strip()), but the list endpoint only matches missing, null or ''. A doctor with onmg_number='  ' is counted in the todo but not listed on the page."},
+      {"endpoint": "/api/admin/stats", "issue": "doctors_map uses to_list(500) while all_docs uses to_list(2000); above 500 doctors, district revenue falls into 'Quartier non renseigné'. Reuse all_docs instead of making a second query."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Other admin pages not in the 4-page restyle scope", "issues": ["The old grey-green palette (#1A2E26/#5A6E65/#0A6E4F/#00432A) is still hard-coded in DoctorApplications.jsx (approve button bg #0A6E4F, 'Voir le justificatif' link, 'Aucune inscription' text), AdminAi.jsx (16), AdminPaymentHelp.jsx (16), DrugCatalogAdmin.jsx (11), IcdAdmin.jsx (3) and SecuritySettings.jsx (8). These are visible under Inscriptions à vérifier, Assistant IA, Moyens de paiement / Aide aux paiements, Médicaments and Sécurité."]},
+      {"screen": "Tous les médecins", "issues": ["The footer sentence still says « Inscriptions médecins »; the menu item is now « Inscriptions à vérifier »."]},
+      {"screen": "Formules / Option Secrétariat / Moyens de paiement", "issues": ["The card heading repeats the page title (e.g. 'Option Secrétariat' twice)."]},
+      {"screen": "Aide aux paiements", "issues": ["The subscription payments list shows the raw English 'SIMULATED' and uppercase names ('Dr. AMINATA DIALLO')."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter52_admin_redesign.py", "/app/test_reports/pytest/iter52.xml"],
+  "action_items": [
+    "Optional: align the ONMG-missing rule between stats and doctors-without-onmg (handle whitespace).",
+    "Optional: reuse all_docs for doctors_map in /admin/stats.",
+    "Optional: remove the remaining grey-green colors from DoctorApplications, AdminAi, AdminPaymentHelp, DrugCatalogAdmin, IcdAdmin and SecuritySettings for a consistent admin palette.",
+    "Optional: update the « Inscriptions médecins » wording in AdminKyb and translate 'SIMULATED' in AdminPaymentHelp."
+  ],
+  "critical_code_review_comments": [
+    "AdminHome: if the stats call fails, setS({}) shows an error message; OK. While loading it returns null (no skeleton); minor.",
+    "AdminDashboard: team and audit render `false` for non-super admins (blank content under the title); the nav already hides them, but a direct ?s=team URL shows an empty page.",
+    "onmg-reminder has no rate limit or cooldown: repeated clicks send repeated e-mails to the doctor."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter52_admin_redesign.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None created. dr.diallo's onmg_number was blanked temporarily, then restored to DEMO-0001, and onmg_reminded_at was unset. Side effects: 3 real ONMG reminder e-mails were sent to dr.diallo@keneya.gn (2 from pytest, 1 from the UI), and 3 ONMG_REMINDER audit rows remain. test_admin_shot@example.com was deleted from users and admin_users at the end; there are 0 @example.com users or admin_users left.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin is now a single page /admin?s=<key>. test_admin_shot@example.com has been DELETED; recreate a TEST SUPER_ADMIN (users + admin_users, mfa_enabled true, last_seen_at now) and mint a cookie with auth.create_access_token. Demo doctor dr.diallo: doctors.id 0c485e68-b77c-40e5-8703-c0270393a379, user_id 6ac4fd4be5d11ff0620d33e0, onmg DEMO-0001."
+}

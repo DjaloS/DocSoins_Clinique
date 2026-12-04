@@ -1,0 +1,30 @@
+{
+  "summary": "Frontend test of the change from the « Connexion lente » banner to the sync indicator next to the bell, on the preview with Playwright. 1) Public pages (/, /annuaire, /medecin/<demo id>, /a-propos, /register, /login) were checked at 1920 and 390, online and with context.set_offline(True). No 'Connexion lente' text, no connection-slow-banner or connection-offline-banner, and no sync-indicator on any of them. 2) Doctor online with nothing queued, and doctor online with CDP throttling (5 s latency, 20 KB/s): no indicator and no top banner. 3) Doctor offline at 1920: sync-indicator sits in the side nav next to notif-bell. aria-label and title are 'Hors ligne : vos saisies seront envoyées au retour du réseau' and the visible text is 'Hors ligne'. Clicking it opens pending-actions-panel with the full sentence as its title. Side nav does not overflow (scrollWidth 240) and Déconnexion moves to its own row. Doctor at 390: the indicator is in the top header next to the bell. 4) Offline end to end on a TEST_ walk-in patient. The CashierPanel cash entry (step 8) was queued and listed as 'Encaissement · En attente d'envoi'. The finished consultation was queued and listed as 'Fin de consultation · En attente d'envoi'. Back online, the indicator showed '2 éléments en attente d'envoi' ('2') for about 2 s. Both items were then sent and the indicator disappeared within about 3 s. DB check: appointment COMPLETED/PAID, consultation, invoice and receipt created. 5) Secretary at 1920 and 390, and patient at 1920 and 390: the indicator appears next to the bell when offline and is hidden online, with only one visible indicator per viewport. One bug found: at 390 px the patient header overflows when the indicator is shown, and so do the doctor and secretary headers at 360 px.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Layout header (mobile) + SyncChip", "issue": "When the 'Hors ligne' indicator is shown, the mobile header is wider than the screen. Patient space at 390px: document scrollWidth is 411, and the logout button is pushed to x=371-411, so it is clipped and the page scrolls sideways. Doctor and secretary at 360px: scrollWidth 367, logout clipped by 7px. Online (no indicator) everything fits. Suggested fix: hide the short text below sm and show only the WifiOff icon, e.g. <span className='hidden sm:inline truncate'>, or reduce gap-3 and px on mobile.", "selector": "[data-testid=sync-indicator], [data-testid=logout-btn]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Desktop side nav (doctor/secretary)", "issues": ["The indicator is at the bottom left of the side nav, but pending-actions-panel opens fixed at top-right (right-4 top-[72px]), far from the button that opened it.", "The panel and sonner toasts are both in the top-right corner. The offline toast covers the panel title right after a queued action."]},
+      {"screen": "Indicator while offline with queued items", "issues": ["While offline the indicator always says 'Hors ligne' (syncMessage checks offline first), so the pending count only shows for about 2.5 s after reconnecting, before the flush. This matches the brief ('Hors ligne…' OR 'N éléments…'), but the user cannot see how many items are waiting without opening the panel. Consider a short label such as 'Hors ligne · 2'."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Fix the mobile header overflow when sync-indicator is visible: patient at 390px (+21px), doctor and secretary at 360px (+7px). Show icon only on small screens, or tighten the gap.",
+    "Optional: anchor pending-actions-panel near the indicator on desktop (bottom-left by the side nav), or move it so it does not collide with toasts."
+  ],
+  "critical_code_review_comments": [
+    "lib/api.js still sends the 'docsoins:network' {slow} event (signalSlow) on every response, but nothing listens to it any more since ConnectionBanner was removed. This is dead code and can be removed.",
+    "SyncChip also appears for failed (refused) items ('N éléments refusés : à corriger'). This is reasonable but goes beyond the brief. It stays until the user fixes or deletes the item.",
+    "Each NotificationBell instance has its own SyncChip and subscription. Layout's header bell and the side-nav bell are both mounted for doctors (header md:hidden), which means 2 DOM indicators, only 1 visible. This works, but there are duplicate listeners and duplicate notification polling."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (not requested)", "frontend": "93% (13/14 checks passed; only failure: mobile header overflow)"},
+  "seed_data_creation": "A TEST_Offline Sync walk-in patient was created via POST /api/walkin/new on the demo doctor (user 6af4622c8fc1ecbcaf14ed01, appointment eadde086-20ff-423c-a06d-8bb07935224e), together with the consultation, invoice, receipt, patient_record, 2 record_access_log entries and 3 notifications produced by the sync. All 11 documents were deleted by _id afterwards, and a re-check found 0 remaining. Demo accounts were not modified.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Quick-login buttons on /login: quick-login-médecin, quick-login-secrétariat, quick-login-patient. The demo doctor has doctor_id 1faf4f81-d602-42a3-89bf-b2579060bece and is not in the public directory, so /medecin/<id> shows 'introuvable'. To exercise CashierPanel, create a walk-in with fetch('/api/walkin/new', {first_name, last_name, birth_date, phone}), click today-start-<apptId>, then consult-step-link-8, then cashier-received-input and cashier-pay-cash-btn. consult-finish-btn is on the step bar. Simulate offline with context.set_offline(True). After going back online the flush runs after a 2.5 s delay. The CashDesk (Caisse page) Encaisser offline path was not run separately: it needs an unpaid appointment row. It uses the same enqueue('cash') code."
+}

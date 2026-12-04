@@ -1,0 +1,44 @@
+{
+  "summary": "DocSoins lot 5 'Mon cabinet', tested on the preview with the demo doctor (quick login) at 1440 and 390 px. A) /medecin?v=cabinet shows the 7 tabs cabinet-tab-profil, signature, horaires, encaissement, modeles, forfait and securite. Each tab updates s= and aria-current, and shows its content with no page error. At 390 px the tab bar scrolls (scrollWidth 614 > 362), the active tab is scrolled into view and the page has no horizontal overflow. Redirects: /encaissement goes to ?v=cabinet&s=encaissement, ?v=forfait goes to s=forfait, s=tarifs opens Encaissement, s=equipe opens Forfait, and an unknown s opens Profil. Public preview: the navy bar (rgb 11,58,92), name, specialty, 'Médecin vérifié', address, fee '30 000 GNF, payée au cabinet', languages, 11 greyed slots (aria-disabled) and 'Aperçu : la réservation est désactivée pour vous' all show, with no ONMG number. public-preview-back, Escape and the browser back button all return to the tab you came from. public-preview-edit opens Profil. At 390 px the button reads '← Retour'. B) Profile: picking 3 secondary specialties and then a 4th shows the toast '3 spécialités secondaires au plus' and the 4th is not selected. Languages toggle; 'Poular' and 'Guerzé' are labels for the values Pular and 'Guerzé (Kpèlè)'. The 'Consultations au cabinet' switch is on and disabled; the video switch is off and disabled with 'Bientôt'. Fee 35000 + profile-save sends PATCH /doctors/me, shows the toast 'Modifications enregistrées' and survives a reload, then was restored in the database. C) Signature: the save button stays disabled until you draw, Effacer disables it again, and saving shows the toast and the current image. F) Models: 'N médicaments, utilisé N fois'. Voir/Masquer shows the details (posology and the quantity chip '14 gélules' / '9 comprimés'). Renommer + OK sends PATCH and survives a reload; OK is disabled under 2 characters; the original name was put back. 'Angine de l'adulte' shows model-risk 'Contient une pénicilline…'. Supprimer opens the confirm dialog, which was dismissed: nothing was deleted. Consultation regression (Aissatou Bah, step 5): applying the Angine model sends POST /templates/{id}/used, uses goes from 0 to 1 and the cabinet shows 'utilisé 1 fois'. The penicillin allergy alert blocks Amoxicilline and Claradol is added. Pytest tests/test_iter118_cabinet.py: 8 pass, 1 skipped, because the demo doctor is not public. Cleanup: the profile, template names and uses, signature and draft are all back to the iteration snapshot (exact match checked).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/doctors/visibility/me (routers/doctors.py visibility())", "issue": "The 'fee' missing-item link is still /medecin?v=cabinet&s=tarifs, which now opens the Encaissement tab (PayoutSettings). The fee field is now in the Profil tab, so this link should be s=profil."},
+      {"endpoint": "POST /api/drugs/templates/{id}/used", "issue": "Returns 200 {ok:true} even if the id is unknown or belongs to another doctor (no 404). This is harmless but inconsistent with PATCH and DELETE."},
+      {"endpoint": "GET /api/doctors/{id} (demo doctor)", "issue": "Returns 404 because is_demo is hidden unless SHOW_DEMO_DOCTORS=true. PublicPreview then falls back to the /doctors/me profile, so for the demo it shows the private profile and not the public payload (pending secondary specialties would appear under 'Aussi'). This is expected for the demo, but the preview can differ from the real public page."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PublicPreview onBack", "issue": "onBack is window.history.back(). If the preview is opened directly (deep link or reload of /medecin?v=cabinet&s=profil&apercu=1 in a new tab), '← Retour à Mon cabinet' and Escape take the user out of the app (about:blank in the test). Suggestion: use setParams({v:'cabinet', s}) when there is no in-app history entry (for example, check location.key === 'default').", "selector": "[data-testid=public-preview-back]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Public preview", "issues": ["Address reads 'Clinique Kaloum, Conakry, Kaloum, Conakry': the address already contains the city and it is joined again with the district and city. Remove duplicates.", "Languages show the stored value 'Pular' (and 'Guerzé (Kpèlè)'), while the Profil chips say 'Poular' / 'Guerzé'. Use the same labels."]},
+      {"screen": "Mon cabinet > Forfait", "issues": ["A 'Mon forfait' h1 appears again under the 'Mon cabinet' h1 (Encaissement and Sécurité hide their h1, Forfait does not)."]},
+      {"screen": "Mon cabinet tabs", "issues": ["The active tab turns bold, so the tab widths shift by a few px when you switch tabs (small layout shift)."]},
+      {"screen": "Mon cabinet > Horaires (not restyled yet)", "issues": ["'Dates fermées' uses the browser's native date input (jj/mm/aaaa) and not the app's calendar component."]},
+      {"screen": "Mon cabinet 390 px", "issues": ["The 'Mon cabinet' title wraps onto 2 lines next to 'Voir ma fiche publique'. Acceptable, but it could be tightened."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter118_cabinet.py", "/app/backend/tests/iter118_snapshot.py", "/app/test_reports/pytest/iter118.xml"],
+  "action_items": [
+    "visibility(): change the fee link from s=tarifs to s=profil (the fee now lives in the Profil tab).",
+    "PublicPreview: make back/Escape fall back to setParams({v:'cabinet', s}) when the preview was opened without in-app history (deep link or reload).",
+    "PublicPreview: remove duplicate address parts, and map language values to the chip labels (Pular -> Poular, 'Guerzé (Kpèlè)' -> Guerzé).",
+    "Forfait tab: hide PlanPage's own 'Mon forfait' h1, as is already done for the Encaissement and Sécurité tabs.",
+    "Optional: return 404 from POST /templates/{id}/used for unknown ids."
+  ],
+  "critical_code_review_comments": [
+    "pick() turns refund_deadline_hours null into 24 and reorders the languages on every profile save, so a save with no edits still changes those 2 fields in the database (seen on the demo doctor, then restored).",
+    "ModelRow: the local 'name' state is set from t.name only once. Cancelling a rename by clicking 'Renommer' again keeps the half-typed text for the next edit; resetting it to t.name when editing starts would be cleaner.",
+    "The demo doctor's slots for today include 12:30, 13:00 and 13:30, inside the 12:30-14:00 lunch break of the schedule. This is old seed data and not caused by lot 5, but the preview shows them."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter118_cabinet.py", "/app/backend/tests/iter118_snapshot.py"],
+  "success_rate": {"backend": "100% (8/8, 1 skipped by design)", "frontend": "95% (all requested flows pass; 1 medium deep-link back issue)"},
+  "seed_data_creation": "None. Temporary changes to the demo doctor were all reverted, and a snapshot diff confirms an exact match: fee 35000 and languages put back to the original values, refund_deadline_hours unset back to null, signature_png removed from doctors and users, the Angine model renamed and then put back, its 'uses' counter unset again, and 1 consult_draft (Aissatou, step 5) deleted by doctor + patient + time.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run 'python tests/iter118_snapshot.py --save' before testing and '--restore' after. It covers the profile fields, template names and uses, and the signature. Quick login: [data-testid=quick-login-médecin]. Template ids: Angine 3e069758-db90-43dc-9088-5df0cd9961f3, Fièvre d72659ed-37f6-4783-9491-abf34fc74efd, Renouvellement 734b527a-b17a-4b32-b3dd-cb163c1effe2 (is_demo_data, never delete). Consultation path: global-search-input 'Aissatou' -> global-search-result-* -> patient-file-consult -> consult-step-link-5 -> rx-model-<id>. This creates a consult_draft to delete afterwards. The demo doctor is not public (GET /doctors/{id} returns 404), so the preview uses /doctors/me data.",
+  "rca of the issue": "Deep-link back: CabinetView passes onBack={() => window.history.back()}. With no earlier entry in the app's history, back leaves the SPA. Fee link: routers/doctors.py visibility() still points 'fee' to s=tarifs, which CabinetView's OLD map sends to 'encaissement', but the fee field moved to ProfileSection."
+}

@@ -1,0 +1,13 @@
+file 'frame_0.png'
+duration 3.870
+file 'frame_1.png'
+duration 2.520
+file 'frame_2.png'
+duration 4.590
+file 'frame_3.png'
+duration 4.060
+file 'frame_4.png'
+duration 2.600
+file 'frame_5.png'
+duration 2.870
+file 'frame_5.png'

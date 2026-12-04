@@ -1,0 +1,136 @@
+{
+  "project_overview": {
+    "name": "Kénèya Santé Guinée",
+    "tagline": "Plateforme e-Santé Intégrée pour la Guinée Conakry (Doctrine Doctolib + Puissance Clinique CGM)",
+    "description": "Plateforme de e-santé combinant la réservation de rendez-vous fluide style Doctolib (annuaire spécialités/quartiers de Conakry) et un système de gestion clinique avancé inspiré de CGM (DMP chiffré, caisse virtuelle Orange Money / MTN MoMo USSD Push, ordonnances sécurisées avec QR code et journal de caisse journalier).",
+    "target_country": "Guinée Conakry",
+    "key_neighborhoods": ["Kaloum", "Dixinn", "Matam", "Ratoma", "Matoto", "Kipé", "Landréah", "Nongo", "Coyah", "Dubréka"],
+    "supported_payment_methods": [
+      {"id": "cash", "name": "Espèces (Cash)", "icon": "Banknote"},
+      {"id": "orange_money", "name": "Orange Money Guinée (Push USSD *144#)", "color": "#FF6600"},
+      {"id": "mtn_momo", "name": "MTN MoMo Guinée (Push USSD *135#)", "color": "#FFCC00"}
+    ]
+  },
+  "color_palette": {
+    "theme_inspiration": "Inspiré des couleurs de la Guinée (Rouge, Jaune, Vert) avec une retenue clinique et un raffinement médical haut de gamme.",
+    "primary": {
+      "emerald_clinical": "#00875A",
+      "emerald_dark": "#005C3E",
+      "emerald_light": "#E6F4EE",
+      "usage": "Couleur principale d'action, boutons, identité santé, badges de statut confirmés."
+    },
+    "secondary_gold": {
+      "accent_gold": "#E09F00",
+      "gold_light": "#FEF7E6",
+      "gold_dark": "#9A6D00",
+      "usage": "Mises en avant, notations d'étoiles, indicateurs d'attente, accents d'expérience client."
+    },
+    "accent_red": {
+      "crimson_alert": "#C92A2A",
+      "crimson_light": "#FDE8E8",
+      "usage": "Urgences médicales, alertes d'allergies sévères, retards, actions destructives."
+    },
+    "neutrals": {
+      "background_light": "#FAFBF9",
+      "background_dark": "#0F1715",
+      "card_light": "#FFFFFF",
+      "card_dark": "#16221F",
+      "text_primary_light": "#1A2E26",
+      "text_secondary_light": "#5A6E65",
+      "text_primary_dark": "#ECF2EE",
+      "text_secondary_dark": "#94A89E",
+      "border_light": "#E2E8F0",
+      "border_dark": "#22332E"
+    }
+  },
+  "typography": {
+    "font_family_heading": "'Plus Jakarta Sans', 'Outfit', system-ui, sans-serif",
+    "font_family_body": "'IBM Plex Sans', 'DM Sans', system-ui, sans-serif",
+    "font_family_mono": "'JetBrains Mono', monospace",
+    "scale": {
+      "h1": "text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-emerald-950 dark:text-emerald-50",
+      "h2": "text-2xl sm:text-3xl font-semibold tracking-tight text-emerald-900 dark:text-emerald-100",
+      "h3": "text-xl sm:text-2xl font-medium text-emerald-900 dark:text-emerald-100",
+      "h4": "text-lg font-semibold text-emerald-800 dark:text-emerald-200",
+      "body": "text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-300",
+      "caption": "text-xs text-slate-500 dark:text-slate-400 font-medium",
+      "price_mono": "font-mono font-bold text-emerald-700 dark:text-emerald-400"
+    }
+  },
+  "key_features_and_architecture": {
+    "low_bandwidth_mode": {
+      "toggle_enabled": true,
+      "description": "Bannière d'état réseau léger 'Mode Connexion Basse-Bande' avec compression des données et mise en cache locale simulée.",
+      "ui_element": "Indicateur en haut de page avec vitesse estimée (2G/3G/4G) et bouton de synchronisation."
+    },
+    "multi_role_switcher": {
+      "roles": [
+        {"key": "patient", "label": "Espace Patient", "badge": "Doctolib UX"},
+        {"key": "doctor", "label": "Espace Médecin (CGM)", "badge": "Gestion Cabinet & DMP"},
+        {"key": "secretary", "label": "Secrétariat & Caisse", "badge": "Caisse Virtuelle & RDV"},
+        {"key": "admin", "label": "Admin Santé Guinée", "badge": "Statistiques & Cliniques"}
+      ]
+    },
+    "doctor_directory_search": {
+      "filters": ["Spécialité", "Quartier de Conakry", "Type de consultation (Présentiel / Vidéo)", "Disponibilité du jour", "Tarif (GNF)"],
+      "specialties": ["Médecine Générale", "Pédiatrie", "Gynécologie-Obstétrique", "Cardiologie", "Dermatologie", "Ophtalmologie", "Neurologie", "Traumatologie"],
+      "conakry_districts": ["Kaloum", "Dixinn", "Matam", "Ratoma", "Matoto", "Kipé", "Landréah", "Nongo", "Coyah"]
+    },
+    "appointment_booking": {
+      "slot_picker": "Grille dynamique par créneaux horaires de 20-30 minutes",
+      "teleconsultation_flag": "Feature flag vidéo avec indicateur de débit réseau",
+      "confirmation_flow": "Étape 1: Motif -> Étape 2: Choix créneau -> Étape 3: Confirmation Mobile Money/Cash"
+    },
+    "encrypted_dmp": {
+      "sections": [
+        "Signes vitaux (Tension, Pouls, Température, Poids, Glycémie)",
+        "Alerte Allergies & Antécédents (Badge Rouge Chiffré)",
+        "Notes de Consultation Clinique (Formulaire savant type CGM)",
+        "Historique des Traitements & Ordonnances",
+        "Clé de Chiffrement AES-256 (Indicateur visuel de sécurité du DMP)"
+      ]
+    },
+    "secure_qr_prescription": {
+      "features": [
+        "Génération de code QR unique contenant le hash de l'ordonnance",
+        "Base de médicaments couramment prescrits en Guinée (Paracétamol, Amoxicilline, Artemether/Lumefantrine, etc.)",
+        "Mention de la posologie, durée et instructions pharmacie",
+        "Mode Impression & Téléchargement PDF sécurisé"
+      ]
+    },
+    "virtual_cashier_and_mobile_money": {
+      "push_ussd_simulation": {
+        "orange_money": "Déclenchement Push USSD *144# avec modal de saisie code PIN client et polling d'état (En attente -> Validé)",
+        "mtn_momo": "Déclenchement Push USSD *135# avec notification de confirmation",
+        "cash_payment": "Saisie directe du montant reçu et calcul de la monnaie à rendre en GNF"
+      },
+      "daily_cash_journal": {
+        "summary_cards": ["Total encaissé Jour (GNF)", "Part Cash", "Part Orange Money", "Part MTN MoMo", "Nombre de consultations"],
+        "close_journal_action": "Bouton de Clôture de Caisse Journalière avec génération de bordereau de remise"
+      }
+    }
+  },
+  "image_urls": {
+    "doctor_consultation_1": "https://images.unsplash.com/photo-1739285452629-2672b13fa42d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA0MTJ8MHwxfHNlYXJjaHw0fHxhZnJpY2FuJTIwZG9jdG9yJTIwaGVhbHRoY2FyZSUyMHBhdGllbnQlMjBjb25zdWx0YXRpb24lMjBjbGluaWN8ZW58MHx8fHwxNzkxMjk0MzY2fDA&ixlib=rb-4.1.0&q=85",
+    "doctor_consultation_2": "https://images.unsplash.com/photo-1739285388427-d6f85d12a8fc?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA0MTJ8MHwxfHNlYXJjaHwyfHxhZnJpY2FuJTIwZG9jdG9yJTIwaGVhbHRoY2FyZSUyMHBhdGllbnQlMjBjb25zdWx0YXRpb24lMjBjbGluaWN8ZW58MHx8fHwxNzkxMjk0MzY2fDA&ixlib=rb-4.1.0&q=85",
+    "doctor_portrait_female": "https://images.unsplash.com/photo-1536064479547-7ee40b74b807?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA0MTJ8MHwxfHNlYXJjaHwxfHxhZnJpY2FuJTIwZG9jdG9yJTIwaGVhbHRoY2FyZSUyMHBhdGllbnQlMjBjb25zdWx0YXRpb24lMjBjbGluaWN8ZW58MHx8fHwxNzkxMjk0MzY2fDA&ixlib=rb-4.1.0&q=85",
+    "doctor_portrait_male": "https://images.unsplash.com/photo-1672655412906-8e10ba6ee373?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHozfHxhZnJpY2FuJTIwZG9jdG9yJTIwbW9kZXJuJTIwaG9zcGl0YWx8ZW58MHx8fHwxNzg2NTU1NjE1fDA&ixlib=rb-4.1.0&q=85",
+    "clinical_nurse_surgeon": "https://images.unsplash.com/photo-1590611936760-eeb9bc598548?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHw0fHxhZnJpY2FuJTIwZG9jdG9yJTIwbW9kZXJuJTIwaG9zcGl0YWx8ZW58MHx8fHwxNzg2NTU1NjE1fDA&ixlib=rb-4.1.0&q=85"
+  },
+  "instructions_to_main_agent": [
+    "Utiliser systématiquement la langue française adaptée au contexte de Guinée Conakry (monnaie en GNF - Francs Guinéens, quartiers de Conakry, numéros Orange/MTN).",
+    "Chaque composant interactif, bouton, onglet, modal et carte d'information DOIT contenir un attribut data-testid explicite en kebab-case.",
+    "Fournir une barre de basculement de rôles rapide en haut de la page pour tester sans friction les espaces Patient, Médecin, Secrétariat et Admin.",
+    "Intégrer la simulation Push USSD Mobile Money avec une boîte de dialogue interactive affichant l'état de polling ('En attente de confirmation USSD sur le mobile client...', puis 'Paiement confirmé !').",
+    "Implémenter l'impression ou la prévisualisation propre pour les ordonnances QR et le bordereau du journal de caisse.",
+    "Activer le 'Mode Basse-Bande' visuel avec une bannière d'optimisation de données permettant de basculer la vitesse réseau.",
+    "Conserver une esthétique épurée, médicale et très professionnelle sans surcharger avec les couleurs du drapeau national."
+  ],
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
+    "Never use dark gradients; use crisp solid surfaces with subtle borders.",
+    "Do not center-align body text or main application containers.",
+    "Include micro-interactions and explicit hover states with text contrast guarantees.",
+    "Ensure all forms use accessible Radix/Shadcn UI controls rather than native selects.",
+    "All numbers, prices (GNF), dates and vitals should use tabular monospace figures for clarity."
+  ]
+}

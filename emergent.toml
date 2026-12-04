@@ -1,0 +1,36 @@
+# emergent.toml — Orchestration du build Kénèya Santé Guinée
+# La plateforme emergent.sh héberge indépendamment les conteneurs backend et frontend.
+
+[app]
+name = "keneya-sante-guinee"
+description = "Plateforme e-Santé pour la Guinée Conakry (RDV, DMP chiffré, Caisse Virtuelle Mobile Money)"
+
+[backend]
+context = "./backend"
+dockerfile = "./backend/Dockerfile"
+port = 8001
+# Variables d'environnement à injecter via l'interface emergent.sh (voir .env.example)
+env = [
+  "MONGO_URL",
+  "DB_NAME",
+  "JWT_SECRET",
+  "DMP_ENCRYPTION_KEY",
+  "MOBILE_MONEY_WEBHOOK_SECRET",
+  "FRONTEND_URL",
+  "ADMIN_EMAIL",
+  "ADMIN_PASSWORD",
+  "EMERGENT_EMAIL_KEY",
+  "EMAIL_FROM_NAME",
+]
+
+[frontend]
+context = "./frontend"
+dockerfile = "./frontend/Dockerfile"
+port = 3000
+env = [
+  "REACT_APP_BACKEND_URL",
+]
+
+[frontend.build]
+command = "yarn build"
+output = "build"

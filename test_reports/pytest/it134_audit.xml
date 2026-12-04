@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="7" time="0.949" timestamp="2026-12-02T09:32:07.984797+00:00" hostname="agent-env-b62d7a79-a5b5-4ced-bde7-d6ea4d6f8537"><testcase classname="" name="test_late_rule[/api/clinic/direction/dashboard-items]" time="0.271" /><testcase classname="" name="test_late_rule[/api/clinic/direction/coordination-late]" time="0.099" /><testcase classname="" name="test_money_director_only" time="0.165" /><testcase classname="" name="test_journal_shape" time="0.086" /><testcase classname="" name="test_lab_tout_excludes_old_done" time="0.083"><failure message="AssertionError: tabs.tout=1 mais total liste=0&#10;assert 1 == 0">def test_lab_tout_excludes_old_done():
+        d = get("keita.labo@atlantique.gn", "/api/clinic/lab/requests?filter=tout").json()
+        assert all(not (x["status"] in ("prete", "non_faite")) or True for x in d["items"])
+&gt;       assert d["tabs"]["tout"] == d["total"], f"tabs.tout={d['tabs']['tout']} mais total liste={d['total']}"
+E       AssertionError: tabs.tout=1 mais total liste=0
+E       assert 1 == 0
+
+it134_test_audit.py:47: AssertionError</failure></testcase><testcase classname="" name="test_pharmacy_counts_match_tabs" time="0.076" /><testcase classname="" name="test_nurse_messages_named" time="0.067" /></testsuite></testsuites>

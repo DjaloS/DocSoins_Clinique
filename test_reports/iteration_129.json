@@ -1,0 +1,66 @@
+{
+  "summary": "Parcours complet À L'ÉCRAN d'un patient TEST_ sans RDV (TEST_Sansrdv Itanc, DS-0094, n° 261201-003) dans DEMO-ATLA : toure /caisse (+ Patient sans rendez-vous, Nouveau patient, barry, motif, Envoyer à l'infirmier) → bah constantes → barry Démarrer → 3 analyses (NFS, Glycémie, Créatinine) + Valider et envoyer aux services → keita : Échantillon reçu, 1 seul résultat puis Valider : avertissement vu ; Annuler, tout compléter, valider → barry : Retour des services, tuile Résultats à lire 1, À traiter, Lire les résultats → Terminer → toure Départ. Puis un RDV TEST_ du jour (TEST_Rdvjour Itanc, 22 h 00), fait à l'écran jusqu'à Terminé : RDV passé COMPLETED (vérifié en base), fiche patient correcte. La plupart des corrections 1 à 9 marchent. Il reste 2 défauts HIGH : (a) fenêtre des constantes « Envoyé à · attente 29936024 min » ; (b) à 768 px, le tableau « Rendez-vous du jour » du secrétariat cache les noms. Plusieurs défauts MEDIUM, voir plus bas. Toutes les données TEST_ ont été supprimées (0 document restant). Un autre testeur travaillait en même temps sur DEMO-ATLA (visites test test1 / test2 test2, n° 001, 002 et 004) : je n'y ai pas touché.",
+  "tableau_vu_a_l_ecran": {
+    "1_creation_sans_rdv_toure": "vu à l'écran : toast « Envoyé à l'infirmier : n° 261201-003 ». La ligne apparaît tout de suite dans le tableau « Rendez-vous du jour » (21 h 43, Chez l'infirmier depuis 0 min, Sans rendez-vous), dans la carte Salle d'attente et dans les tuiles (3 puis 2 en salle). Pas de menu « … » (Déplacer/Absent) pour les patients sans RDV ; le RDV TEST_ l'a bien.",
+    "2_infirmier_bah": "vu à l'écran : À préparer 1 → constantes → 0. « Réalisés aujourd'hui » reste à 0 (OK). PAS BON : la fenêtre affiche « Envoyé à · attente 29936024 min ».",
+    "3_medecin_avant_consult": "vu à l'écran : Votre journée (À recevoir) avec la ligne Prêt pour le médecin et Démarrer la consultation, plus la carte Patient suivant. Le patient n'est qu'une fois dans le tableau. « Aucun rendez-vous aujourd'hui » n'est pas affiché.",
+    "4_services_en_cours": "vu à l'écran chez barry et toure : « En attente des services » (violet), bouton Reprendre, ligne présente dans À recevoir. kane et sylla voient « Laboratoire depuis 1 min ». bah et conde ne le voient pas : normal, c'est un examen de labo.",
+    "5_labo_keita": "vu à l'écran : « Attention : 15 analyses sans résultat (Lymphocytes (nombre), …, Glycémie à jeun, Créatinine) ». Ce message disparaît quand tout est rempli. Validation : toast « Validé et envoyé au médecin ».",
+    "6_retour_des_services_barry": "vu à l'écran : pastille « Retour des services », tuile Résultats à lire = 1, À traiter « 1 Résultats à lire · Test_sansrdv Itanc » (todo-results-{vid}), bouton Lire les résultats qui ouvre l'étape Retours des services. PAS VU : la section « Retour des résultats » (DoctorQueue), parce qu'elle est masquée par le filtre skip.",
+    "7_autres_roles_au_retour": "toure : Retour des services. kane et sylla : « Retour médecin » (vocabulaire différent). bah et conde : seulement Activité récente.",
+    "8_fin_et_caisse": "vu à l'écran : « Consultation terminée. Le patient retourne à l'accueil pour la Caisse ». toure : Terminé, puis Départ (« Rien ne reste ouvert ») et Confirmer le départ. Rien n'est à encaisser pour le patient sans RDV (Caisse 0 GNF).",
+    "9_fiche_patient_termine": "vu à l'écran (Voir) pour le patient sans RDV et pour le RDV TEST_ du jour terminé : pas de « doit d'abord être enregistré à l'accueil », pas de « Prochain rendez-vous » ni de « Déplacer ». RDV dans Passés (1) « ✓ Terminé ».",
+    "10_vocabulaire": "vu à l'écran : « Patients de la clinique » (toure, onglet patients) et « Les reçus de paiement de la clinique. » (onglet docs).",
+    "11_heures": "21 h 43 identique chez toure, barry et le labo ; demande à 21 h 45 identique chez le labo et barry ; validation à 21 h 48 identique.",
+    "12_tailles": "1272, 1920 et 390 : aucun nom coupé en plein mot (mesure par Range.getClientRects). Lignes repliées vues à 1272 chez barry. 768 barry : OK. 768 toure : PAS BON (colonne Patient à largeur 0)."
+  },
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/patients/mine (routers/patients.py:129)", "issue": "La liste est construite seulement à partir de db.appointments. Un patient sans RDV de la clinique (DS-0094) n'apparaît donc pas dans « Patients de la clinique » et ne se trouve pas dans la recherche « Nouveau rendez-vous », ni par nom, ni par téléphone, ni par DS. Un patient tout juste créé n'est pas trouvable non plus (seul le chemin dup-phone « Choisir ce patient » marche)."},
+      {"endpoint": "title_name (clinic_permissions.py) et routes non couvertes", "issue": "Le passage en « Titre » n'est pas appliqué partout. Écrits bruts : tableau de bord directeur/administratrice (« TEST_Sansrdv Itanc », « test test1 »), Activité récente de la salle de soins (« test2 test2 »), liste et fiche du labo (« test2 test2 »), en-tête de consultation et carte de fin (« TEST_Sansrdv Itanc »), résultat de recherche de NewVisitDialog."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "NurseRoom.jsx:119", "issue": "VitalsCard reçoit sent_at: null en dur. Résultat : « Envoyé à · attente 29936024 min ». Le backend envoie bien sent_at (clinic_services.py:625, item prep). Correctif : sent_at: vit.sent_at.", "selector": "[data-testid=vitals-wait-{vid}]", "priority": "HIGH"},
+      {"component": "SecretaryToday.jsx, tableau « Rendez-vous du jour » à 768 px", "issue": "La colonne Patient tombe à environ 0 px : aucun nom visible, les en-têtes « Patient » et « Statut » se superposent, la page déborde de 91 px en largeur et le bouton « Encaisser » est coupé. Même cause que l'ancien défaut de ClinicDay (largeurs fixes avec le menu latéral de 240 px). Passer le tableau au point de rupture lg ou replier les lignes.", "selector": "[data-testid^=sec-appt-]", "priority": "HIGH"},
+      {"component": "SecretaryToday.jsx, colonne Action (1920 px)", "issue": "Les boutons « Envoyer à l'infirmier » et « Envoyer au médecin » passent sur 3 lignes et dépassent le bord droit de la carte.", "selector": "[data-testid^=sec-send-nurse-],[data-testid^=sec-send-doctor-]", "priority": "MEDIUM"},
+      {"component": "ConsultScreen.jsx:120", "issue": "data-testid=consult-finish est présent 2 fois, dont 1 caché.", "selector": "[data-testid=consult-finish]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Retour des services → section « Retour des résultats »", "issue": "La section n'apparaît jamais sur Aujourd'hui. TodayView passe skip (toutes les visites de Votre journée) à DoctorQueue : data est donc vide, et seul PendingResults est rendu. La tuile, À traiter et le bouton Lire les résultats marchent.", "affected_selectors": ["[data-testid^=queue-section-]"]},
+      {"flow": "Fiche patient après une consultation clinique terminée", "issue": "« Mes consultations avec ce patient : Aucune consultation terminée pour l'instant » s'affiche, alors que la consultation vient d'être terminée (patient sans RDV et RDV). Pour le patient sans RDV, le téléphone saisi s'affiche « – ».", "affected_selectors": []},
+      {"flow": "Vocabulaire d'état entre rôles", "issue": "kane et sylla affichent « Retour médecin », tous les autres rôles « Retour des services ».", "affected_selectors": []},
+      {"flow": "Caisse d'un patient sans RDV", "issue": "Rien n'est facturé ni à encaisser (Facturé 0 GNF, 0 consultation), alors que l'écran du médecin dit « retourne à l'accueil pour la Caisse ». À confirmer : est-ce voulu ?", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "Labo, avertissement", "issues": ["« 15 analyses sans résultat » compte les paramètres (NFS = 14 lignes), pas les 3 analyses demandées. Le mot « paramètres » serait plus juste."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_it129_clinic_readonly.py", "/app/backend/tests/it129_cleanup.py", "/app/backend/tests/it129_snapshot.py", "/app/backend/tests/it129_slots.py", "/app/test_reports/pytest/pytest_it129.xml"],
+  "action_items": [
+    "NurseRoom.jsx:119 : passer sent_at: vit.sent_at à VitalsCard",
+    "SecretaryToday : réparer le tableau Rendez-vous du jour entre 768 et environ 1100 px (colonne Patient écrasée, débordement de 91 px) et la colonne Action à 1920",
+    "Appliquer title_name partout : tableau de bord directeur/administratrice, activité de la salle de soins, labo (liste et fiche), en-tête de consultation et fin, recherche NewVisitDialog",
+    "Rendre visible la section « Retour des résultats » ou retirer cette exigence (le filtre skip de DoctorQueue la masque toujours)",
+    "/api/patients/mine : inclure les patients de clinic_visits (sans RDV) dans Patients de la clinique et dans la recherche Nouveau RDV",
+    "Fiche patient : afficher les consultations cliniques terminées dans « Mes consultations » et le téléphone du patient sans RDV",
+    "Harmoniser « Retour médecin » et « Retour des services »",
+    "TodayView.jsx:26 et 152 : lateMin et nowHM utilisent l'heure du navigateur, pas Africa/Conakry"
+  ],
+  "critical_code_review_comments": [
+    "NurseRoom.jsx:119 : sent_at: null codé en dur, cause directe du point 4 non corrigé",
+    "TodayView.jsx:218 : skip de DoctorQueue = tous les visit_id de Votre journée, donc les SECTIONS ne s'affichent jamais",
+    "patients.py:/mine : un $match sur les seuls appointments ne couvre pas le mode Clinique",
+    "TodayView lateMin/nowHM : getHours() local au lieu du fuseau de la clinique"
+  ],
+  "updated_files": ["/app/backend/tests/test_it129_clinic_readonly.py", "/app/backend/tests/it129_cleanup.py", "/app/backend/tests/it129_snapshot.py", "/app/backend/tests/it129_slots.py"],
+  "success_rate": {"backend": "100% (3/3 tests en lecture seule)", "frontend": "environ 80 % (corrections 1, 2, 3, 5, 8 et 9 OK ; 4 à moitié, la préparation est OK mais pas l'heure d'envoi ; 6 OK sur les écrans vus ; 7 à moitié)"},
+  "seed_data_creation": "Créés puis supprimés : 2 utilisateurs TEST_ (TEST_Sansrdv Itanc DS-0094, TEST_Rdvjour Itanc DS-0095), 2 visites (261201-003 et 005), 1 RDV, 2 créneaux TEST_it129_, 1 demande labo, des constantes, des consultations, 1 alerte, 1 dispatch, 8 notifications, 39 lignes d'audit, plus patient_lookups, record_access_log et admin_audit_logs (1 chacun). Rescan complet de la base : 0 document restant. ds_code remis à 93. Le compteur de visites 261201 reste à 5 et le compteur d'examen labo 202612 à 0003 : impossible de les reculer, car l'autre testeur a utilisé le n° 004.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "not_tested": "Médecin Cabinet test-medecin@docsoins.test (pas revérifié dans cette itération) ; encaissement du RDV TEST_ (150 000 GNF, non encaissé, puis supprimé) ; écrans de kane et sylla à 768 et 390 ; Agenda ; conde seulement en lecture.",
+  "context_for_next_testing_agent": "Jetons : python3 /app/tests/gen_atla_tokens.py, injecter les cookies access_token et refresh_token. Patient sans RDV : sec-walkin-btn → visit-search-input/btn → visit-create-patient → visit-np-name/phone → visit-np-save, puis recommencer la recherche et visit-result-* → visit-doctor-{barry_user 6b0bacf2c76f5ed8d47d84dc} → visit-motif → visit-send-nurse. Infirmier : room-vitals-prep-{vid} → vitals-{sys,dia,pouls,temp}-{vid} → vitals-save-{vid}. Médecin : day-appt-row-{vid} button → consult-step-link-rx → lab-freq-{nom} → send-all. Labo : lab-view-{rid} ou lab-enter-{rid} → lab-sheet-collect → lab-sheet-tab-* → lab-row-value-i → lab-sheet-validate → bouton « Valider avec mon visa ». Fin : '[data-testid=consult-finish]:visible'. Départ : sec-clinic-depart-{vid} → « Confirmer le départ ». RDV : it129_slots.py, puis sec-new-appt-btn → na-create → pc-first/last/birth (press_sequentially)/phone → pc-save → select_option na-time. Un autre testeur utilisait DEMO-ATLA en même temps.",
+  "rca of the issue": "Constantes « attente 29936024 min » : NurseRoom construit l'objet v de VitalsCard avec sent_at: null, donc new Date(null) = 1970. 768 px secrétariat : largeurs fixes des colonnes Statut, Règlement et Action avec le menu latéral, la colonne flex Patient tombe à 0. « Retour des résultats » invisible : le filtre skip de DoctorQueue exclut toutes les visites."
+}

@@ -1,0 +1,51 @@
+{
+  "summary": "Iteration 72, frontend only (no deploy). Tested the secretary home page (Accueil secrétaire, /caisse) at 1440, 1366 and 360, plus the iter71 retest. Test data: 4 TEST_ appointments for TEST-doctor today (CONFIRMED, ARRIVED walk-in unpaid, CANCELLED, COMPLETED+PAID). WORKS: 'Bonjour Sylla', the date, sec-walkin-btn / sec-new-appt-btn (side by side on desktop, 2 columns 160px each with 'Sans RDV' / 'Rendez-vous' at 360), the 4 KPIs (4 columns on desktop, 2x2 at 360; values 3 / 1 / 120 000 GNF / 2 are correct), sec-waiting-card background rgb(255,244,220) with the 'sans RDV' badge on the walk-in, and one button per row with the right testid (sec-arrived / sec-pay / sec-propose / sec-receipt). Marquer arrivé gives a toast, the patient moves to the waiting room (count 2) and the row turns to Arrivé + Encaisser. Prévenir le médecin gives a toast, and the message is visible to the TEST doctor in GET /api/messages/cabinet (doctor unread went to 1). The new-appointment, walk-in and Proposer un créneau buttons each open a dialog. Ouvrir la messagerie goes to ?tab=messages. sec-last-message is hidden on mobile. The text 'Encaissements sur place' is absent. Mobile: after a doctor message, header-messages-badge shows '1 message' and bottom-nav-plus-count shows 1 (also shown in the Plus menu). Both badges are gone after opening the messages. ITER71 RETEST: CashDesk cash-receipt opens the receipt popup (CASH-xxxx, Espèces, 120 000 GNF) = FIXED. The offline payment printed an 'EN ATTENTE' receipt and became Réglé about 2.0s after reconnect, with no duplicate invoice = FIXED. FAILURES: (1) horizontal overflow at 360 (scrollWidth 469); (2) unhandled 'Network Error' rejections (4x) when refresh() runs offline; (3) the Encaissé KPI does not strip GNF and overflows its card at 360; (4) a secretary can change the status of any cabinet's appointment through PATCH /api/appointments/{id}/status (security, confirmed).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "PATCH /api/appointments/{id}/status", "issue": "IDOR: the cabinet check is only done for role 'doctor'. The TEST secretary (TEST-clinic) set a TEST-doctor2 appointment to CANCELLED and got 200. Add await assert_cabinet(user, appt['doctor_id']) for secretary (and limit the allowed statuses for staff).", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "PATCH /api/appointments/{id}/status (status=ARRIVED)", "issue": "Does not set arrived_at. So a patient marked arrived shows the scheduled time (09:00) instead of the arrival time in the waiting room and in the 'Prévenir le médecin' text. Set arrived_at=now when the status becomes ARRIVED."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SecretaryToday mobile 360", "issue": "Horizontal overflow: documentElement.scrollWidth=469 at 360px. sec-waiting-card, sec-today-list and the row buttons go past the screen (Encaisser and Voir le reçu are cut off). Root cause: the wrapper 'grid lg:grid-cols-[1fr_340px]' has no column on mobile, so the implicit auto column grows to the max-content of rows that use truncate/whitespace-nowrap. Checked in the browser: adding grid-template-columns minmax(0,1fr) (Tailwind 'grid-cols-1 lg:grid-cols-[1fr_340px]') gives scrollWidth 360 and names truncate correctly.", "selector": "[data-testid='sec-waiting-card'] parent grid (SecretaryToday.jsx line 65)", "priority": "HIGH"},
+      {"component": "SecretaryDashboard refresh()", "issue": "The api.get calls in refresh() (appointments/doctor x2, billing/invoices, billing/journal) have no .catch. When a payment is made offline, onPaid -> refresh() throws 4 unhandled 'Network Error' rejections, which show the Emergent error overlay over the cash desk. Add .catch(() => {}) or keep the last data.", "selector": "SecretaryDashboard.jsx lines 74-77", "priority": "MEDIUM"},
+      {"component": "SecretaryToday KPI Encaissé", "issue": "formatGNF(cashed).replace(' GNF','') does nothing because formatGNF uses a no-break space (\\u00a0GNF), so the value still shows '120 000 GNF'. At 360 the 26px nowrap value (scrollWidth 159) overflows its card (clientWidth 132), and bigger amounts are worse. Use .replace(/\\u00a0GNF$/, '') or a smaller font / wrap on mobile.", "selector": "[data-testid='sec-kpi-cashed']", "priority": "MEDIUM"},
+      {"component": "SecMsgPill header-messages-badge", "issue": "At 360 '1 message' wraps onto 2 lines (pill 86x40). Add whitespace-nowrap.", "selector": "[data-testid='header-messages-badge']", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Prévenir le médecin -> Dernier message", "issue": "The sec-last-message card does not update after sending. Its useEffect depends only on [appts], so it kept showing 'Aucun message.' until the next appointments refresh. Reload the conversations after notify() succeeds.", "affected_selectors": ["sec-notify-doctor", "sec-last-message"]},
+      {"flow": "Today 'Voir le reçu'", "issue": "sec-receipt-{id} calls onPay, which only switches to ?tab=caisse. It does not open the receipt, so the user must click Voir le reçu again on the cash desk. Consider printing the receipt directly.", "affected_selectors": ["sec-receipt-{id}"]}
+    ],
+    "design_issues": [
+      {"screen": "Secretary today (all sizes)", "issues": ["The old blocks are still under the new home page: 'Prochains RDV du cabinet', 'Encaissements du jour', the 'Encaissé aujourd'hui' card + 'Ouvrir la caisse', and a second 'Patient sans rendez-vous' FindPatient. They repeat the new KPIs and buttons and make the mobile page long. Remove them or trim them to match the mockup."]},
+      {"screen": "Secretary Messages tab (desktop)", "issues": ["The heading 'Messages' appears twice (secretary-title + the MessagesView header)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/iter72_seed.py"],
+  "action_items": [
+    "SECURITY: add the cabinet check (assert_cabinet) for secretaries in PATCH /api/appointments/{id}/status",
+    "SecretaryToday.jsx line 65: use 'grid grid-cols-1 lg:grid-cols-[1fr_340px]' to fix the 360px horizontal overflow (scrollWidth 469)",
+    "SecretaryDashboard.refresh(): add .catch on the 4 api.get calls (unhandled Network Error overlay when offline)",
+    "KPI Encaissé: strip '\\u00a0GNF' correctly and make the value fit its card at 360",
+    "Set arrived_at when the status becomes ARRIVED, so the waiting room shows the real arrival time",
+    "Reload sec-last-message after Prévenir le médecin",
+    "Add whitespace-nowrap to header-messages-badge",
+    "Remove the duplicated old blocks under the new secretary home page"
+  ],
+  "critical_code_review_comments": [
+    "routers/appointments.py update_status: no ownership check for secretary/admin, and any status in APPT_STATUS (for example COMPLETED or PAST) can be set by staff",
+    "SecretaryToday first-name logic skips words starting with 'test-'. For TEST-Secretaire Sylla it shows the last name 'Sylla'. Fine for real users, where it uses the first word",
+    "The Row onReceipt prop is just onPay (navigation), so the prop name is misleading",
+    "SecretaryDashboard.jsx is 402 lines and holds the PDF generation code: consider extracting the bordereau/monthly PDF builders"
+  ],
+  "updated_files": ["/app/backend/tests/iter72_seed.py (new test seed/cleanup helper; no app code modified)"],
+  "success_rate": {"backend": "N/A (frontend test; 1 security issue found during the check)", "frontend": "80%"},
+  "seed_data_creation": "4 TEST_iter72_* appointments for TEST-doctor on 2026-11-07, 2 invoices + receipts, 1 daily_cash_journal (none existed before), 2 cabinet messages + 2 notifications, and 1 temporary TEST_iter72_IDOR appointment. ALL deleted by id after the tests. The TEST accounts were not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Use the seed helper: cd /app/backend && python tests/iter72_seed.py setup (state in /tmp/iter72_state.json), then cleanup. Also delete the today daily_cash_journal for TEST-doctor if journal_existed=false, and the message ids you add to state['messages']. Auth is the cookie access_token = python tests/test_accounts.py token secretary. The container date is 2026-11-07 UTC around 00:15. Retest: scrollWidth at 360 on /caisse, the Encaissé KPI width, the offline pay overlay, and PATCH status 403 for secretary on TEST-doctor2.",
+  "rca of the issue": "Overflow: a CSS grid with no explicit columns makes an implicit 'auto' track, which grows to the max-content width of nowrap/truncate content. The flex child's min-w-0 does not help because the grid track itself is too wide. Fix: grid-cols-1 (minmax(0,1fr)). KPI GNF: formatGNF appends '\\u00a0GNF' but the code removes ' GNF' with a normal space. Offline overlay: refresh() promises have no catch. IDOR: update_status only checks the doctor role."
+}

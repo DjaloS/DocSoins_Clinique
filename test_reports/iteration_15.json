@@ -1,0 +1,32 @@
+{
+  "summary": "Retested after cabinet.py fix. All 16 schedule tests pass (previously-failing TestDoctorPutSelf now PASSES). Dr. Diallo can now PUT /api/schedules from UI (tab-schedule -> schedule-save-btn) with toast 'Horaires enregistrés — 314 créneaux ouverts sur 4 semaines'. Regression suite confirmed: prescriptions POST, DMP records GET + /records/note, and the pending-doctor 403 gate are all working. Default schedule restored (duration 30, days 0-5 09:00-16:00, 6 empty, closed_dates []).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "ScheduleEditor", "issues": ["closed-date-input is still a native <input type=date> (mm/dd/yyyy) — inconsistent with shadcn Calendar used elsewhere; low priority, non-blocking"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_schedules.py",
+    "/app/backend/tests/test_regression_iter15.py",
+    "/app/test_reports/pytest/iter15.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "cabinet.py:assert_active_doctor fix verified: `if d is None or d.get('status') in INACTIVE` correctly admits seeded doctors (empty projection {} is truthy, no longer locked out).",
+    "Suggest backfilling status='ACTIVE' on seeded doctor documents in seed.py so the data model is explicit rather than relying on 'absence means active'.",
+    "ScheduleEditor native date picker remains (non-blocking UX nit from iter14)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_regression_iter15.py"
+  ],
+  "success_rate": {"backend": "100% (16/16 schedules, 3/3 regression + 1 pending-doctor validated manually; 1 self-register skip)", "frontend": "100% (UI save succeeded with toast, 314 slots)"},
+  "test_credentials": "Used dr.diallo@keneya.gn / Passer123! and seeded accounts from /app/memory/test_credentials.md",
+  "seed_data_creation": "Created and deleted a TEST_pending doctor directly in Mongo to verify pending-doctor 403 (status=PENDING). Cleaned up (2 users, 2 doctor docs removed).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "cabinet.py assert_active_doctor fix is validated. Dr. Diallo schedule is at default (duration 30, Mon-Sat 09:00-16:00). Regression tests live in /app/backend/tests/test_regression_iter15.py (TestPendingDoctorBlocked uses /auth/register which may skip if role=doctor isn't allowed in self-register; manual Mongo-seeded verification confirmed 403 for PENDING).",
+  "rca of the issue": "Verified fix: `if d is None or d.get('status') in INACTIVE` replaces the previous `if not d or ...` where an empty projection dict {} was treated as falsy. Dr. Diallo (no 'status' field) now passes the gate. Pending-doctor flow still correctly 403s because status='PENDING' is in INACTIVE tuple."
+}
